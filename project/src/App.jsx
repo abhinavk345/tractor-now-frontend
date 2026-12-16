@@ -5,6 +5,9 @@ import FarmerRegister from "./auth/FarmerRegister";
 import OwnerRegister from "./auth/OwnerRegister";
 import FarmerHome from "./pages/farmer/FarmerHome";
 import ForgotPassword from "./pages/ForgotPassword";
+import GoogleCompleteProfile from "./auth/GoogleCompleteProfile";
+
+
 function App() {
   return (
     <BrowserRouter>
@@ -47,6 +50,10 @@ function App() {
           }
         />
 
+      <Route
+        path="/google/complete-profile"
+        element={<GoogleCompleteProfile />}
+      />
       </Routes>
     </BrowserRouter>
   );

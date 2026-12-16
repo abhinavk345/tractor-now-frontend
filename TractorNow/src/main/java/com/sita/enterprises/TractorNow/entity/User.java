@@ -22,13 +22,13 @@ public class User {
     @Column(nullable = false)
     private String fullName;
 
-    @Column(nullable = false, unique = true)
+    @Column( unique = true)
     private String mobile;
 
     @Column(unique = true)
     private String email;
 
-    @Column(nullable = false)
+    @Column
     private String password;
 
     @Enumerated(EnumType.STRING)
@@ -58,6 +58,10 @@ public class User {
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;
+
+    @Column(unique = true)
+    private String googleSub;
+
 
     @PrePersist
     public void beforeCreate() {

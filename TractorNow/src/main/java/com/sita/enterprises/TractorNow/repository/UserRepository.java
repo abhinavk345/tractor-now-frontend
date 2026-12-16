@@ -12,9 +12,14 @@ public interface UserRepository
 
     Optional<User> findByEmail(String email);
 
+    Optional<User> findByEmailOrMobile(String email, String mobile);
+
+    Optional<User> findByGoogleSub(String googleSub);
+
     boolean existsByMobile(String mobile);
 
     boolean existsByEmail(String email);
 
-    Optional<User> findByEmailOrMobile( String username, String mobile);
+    boolean existsByGoogleSub(String googleSub);
+
 }

@@ -47,6 +47,11 @@ const AppRoutes = () => {
         element={<h1>Owner Dashboard</h1>}
       />
 
+      <Route
+  path="/google/complete-profile"
+  element={<GoogleCompleteProfile />}
+/>
+
     </Routes>
   );
 };

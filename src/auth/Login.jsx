@@ -5,6 +5,8 @@ import Swal from "sweetalert2";
 import { useLanguage } from "../context/LanguageContext";
 import LanguageSwitcher from "../components/common/LanguageSwitcher";
 import { loginUser } from "../services/AuthService";
+import { GoogleLogin } from "@react-oauth/google";
+import { googleLogin } from "../services/GoogleAuthService";
 
 import "./Login.css";
 
@@ -16,150 +18,395 @@ const Login = () => {
   const [mobile, setMobile] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
+  const [facebookLoading, setFacebookLoading] = useState(false);
+
+  // =========================================
+  // COMMON NAVIGATION AFTER LOGIN
+  // =========================================
+
+  const navigateByRole = (userRole) => {
+    if (userRole === "owner") {
+      navigate("/owner/dashboard", { replace: true });
+    } else {
+      navigate("/farmer/home", { replace: true });
+    }
+  };
+
+  // =========================================
+  // GOOGLE / FACEBOOK OAUTH2 LOGIN
+  // =========================================
 
   const handleSocialLogin = (provider) => {
-  const apiBaseUrl =
-    import.meta.env.VITE_API_BASE_URL || "http://localhost:8080";
+    if (loading || googleLoading || facebookLoading) {
+      return;
+    }
 
-  // Preserve the selected role for backend OAuth2 processing.
-  window.location.href =
-    `${apiBaseUrl}/oauth2/authorization/${provider}?role=${role}`;
-};
+    if (provider !== "google" && provider !== "facebook") {
+      return;
+    }
+
+    if (provider === "google") {
+      setGoogleLoading(true);
+    } else {
+      setFacebookLoading(true);
+    }
+
+    try {
+      // OAuth2 endpoints are at the backend root,
+      // not necessarily under /api.
+      const configuredBaseUrl =
+        import.meta.env.VITE_OAUTH2_BASE_URL ||
+        import.meta.env.VITE_API_BASE_URL ||
+        "http://localhost:8080";
+
+      const backendUrl = configuredBaseUrl
+        .trim()
+        .replace(/\/+$/, "")
+        .replace(/\/api$/i, "");
+
+      const oauthUrl = new URL(
+        `/oauth2/authorization/${provider}`,
+        `${backendUrl}/`
+      );
+
+      // Preserve selected user role.
+      oauthUrl.searchParams.set("role", role);
+
+      // Redirect browser to Spring Security OAuth2.
+      window.location.assign(oauthUrl.toString());
+
+    } catch (error) {
+      console.error("Social login initialization error:", error);
+
+      setGoogleLoading(false);
+      setFacebookLoading(false);
+
+      Swal.fire({
+        icon: "error",
+        title: "Unable to Continue",
+        text: "Unable to connect to the authentication server.",
+        confirmButtonColor: "#2e7d32",
+      });
+    }
+  };
 
 
-const handleLogin = async (event) => {
-  event.preventDefault();
-
-  // 1. Mobile number validation
-  if (!/^[6-9]\d{9}$/.test(mobile)) {
-    await Swal.fire({
-      icon: "warning",
-      title: "Invalid Mobile Number",
-      text: "Please enter a valid 10-digit mobile number.",
-      confirmButtonColor: "#2e7d32",
-    });
-    return;
-  }
-
-  // 2. Password validation
-  if (!password.trim()) {
-    await Swal.fire({
-      icon: "warning",
-      title: "Password Required",
-      text: "Please enter your password.",
-      confirmButtonColor: "#2e7d32",
-    });
-    return;
-  }
+const handleGoogleSuccess = async (credentialResponse) => {
+  setGoogleLoading(true);
 
   try {
-    setLoading(true);
+    // 1. Validate Google credential
+    if (!credentialResponse?.credential) {
+      throw new Error("Google authentication credential is missing.");
+    }
 
-    // 3. Backend login payload
-    const loginData = {
-      login: "gh",
-      mobile: mobile,
-      username: "rahul.kumar@gmail.com",
-      password: password,
-    };
+    // 2. Send Google credential to Spring Boot backend
+    const result = await googleLogin(
+      credentialResponse.credential
+    );
 
-    // 4. Call Spring Boot login API
-    const response = await loginUser(loginData);
-
-    console.log("Login API Response:", response);
-
-    // 5. Check unsuccessful backend response
-    if (
-      response?.success === false ||
-      response?.status === "ERROR" ||
-      response?.status === "FAILURE"
-    ) {
+    if (!result || !result.status) {
       throw new Error(
-        response?.message ||
-        "Invalid username or password."
+        result?.message || "Invalid response received from server."
       );
     }
 
-    // 6. Store authentication token
-    if (response?.token) {
-      localStorage.setItem("token", response.token);
-    }
+    // 3. Handle backend response
+    switch (result.status) {
 
-    if (response?.accessToken) {
-      localStorage.setItem("token", response.accessToken);
-    }
+      // =====================================
+      // EXISTING USER LOGIN SUCCESS
+      // =====================================
+      case "SUCCESS": {
+        if (!result.token) {
+          throw new Error("Authentication token is missing.");
+        }
 
-    // 7. Store user details
-    if (response?.user) {
-      localStorage.setItem(
-        "user",
-        JSON.stringify(response.user)
-      );
-    }
+        localStorage.setItem("token", result.token);
 
-    // 8. Success popup
-    await Swal.fire({
-      icon: "success",
-      title: "Login Successful!",
-      text: "Welcome to TractorNow!",
-      confirmButtonText: "Continue",
-      confirmButtonColor: "#2e7d32",
-      timer: 2000,
-      timerProgressBar: true,
-    });
+        if (result.user) {
+          localStorage.setItem(
+            "user",
+            JSON.stringify(result.user)
+          );
+        }
 
-    // 9. Navigate according to selected role
-    if (role === "farmer") {
-      navigate("/farmer/home");
-    } else {
-      navigate("/owner/dashboard");
+        await Swal.fire({
+          icon: "success",
+          title: "Login Successful!",
+          text: "Welcome to TractorNow!",
+          timer: 1500,
+          showConfirmButton: false,
+        });
+
+        const userRole = result.user?.role;
+
+        if (
+          userRole === "OWNER" ||
+          userRole === "EQUIPMENT_OWNER" ||
+          userRole === "owner"
+        ) {
+          navigate("/owner/dashboard", { replace: true });
+        } else {
+          navigate("/farmer/home", { replace: true });
+        }
+
+        break;
+      }
+
+      // =====================================
+      // FIRST-TIME GOOGLE USER
+      // =====================================
+      case "PROFILE_REQUIRED": {
+        if (!result.onboardingToken) {
+          throw new Error("Onboarding token is missing.");
+        }
+
+        navigate("/google/complete-profile", {
+          state: {
+            onboardingToken: result.onboardingToken,
+            email: result.email || "",
+            fullName: result.fullName || "",
+            picture: result.picture || "",
+            role: role,
+          },
+          replace: true,
+        });
+
+        break;
+      }
+
+      // =====================================
+      // MOBILE VERIFICATION REQUIRED
+      // =====================================
+      case "MOBILE_VERIFICATION_REQUIRED": {
+
+        if (!result.onboardingToken) {
+          throw new Error("Onboarding token is missing.");
+        }
+
+        navigate("/verify-mobile", {
+          state: {
+            onboardingToken: result.onboardingToken,
+            userId: result.userId,
+            mobile: result.mobile || "",
+            email: result.email || "",
+          },
+          replace: true,
+        });
+
+        break;
+      }
+
+      // =====================================
+      // EXISTING ACCOUNT LINK REQUIRED
+      // =====================================
+      case "ACCOUNT_LINK_REQUIRED": {
+
+        await Swal.fire({
+          icon: "info",
+          title: "Account Already Exists",
+          text:
+            result.message ||
+            "Please log in using your existing account.",
+          confirmButtonColor: "#2e7d32",
+        });
+
+        break;
+      }
+
+      // =====================================
+      // EMAIL VERIFICATION REQUIRED
+      // =====================================
+      case "EMAIL_VERIFICATION_REQUIRED": {
+
+        navigate("/verify-email", {
+          state: {
+            email: result.email || "",
+            onboardingToken: result.onboardingToken || "",
+          },
+          replace: true,
+        });
+
+        break;
+      }
+
+      // =====================================
+      // UNEXPECTED RESPONSE
+      // =====================================
+      default: {
+        throw new Error(
+          result.message ||
+          `Unexpected Google login status: ${result.status}`
+        );
+      }
     }
 
   } catch (error) {
-    console.error("Login Error:", error);
+    console.error("Google login error:", error);
 
-    // 10. Error popup
     await Swal.fire({
       icon: "error",
-      title: "Login Failed!",
+      title: "Google Login Failed",
       text:
-        error?.message ||
-        "Invalid username or password. Please try again.",
-      confirmButtonText: "Try Again",
-      confirmButtonColor: "#d33",
+        error.response?.data?.message ||
+        error.message ||
+        "Unable to login with Google. Please try again.",
+      confirmButtonColor: "#2e7d32",
     });
 
   } finally {
-    // 11. Reset loading state
-    setLoading(false);
+    setGoogleLoading(false);
   }
 };
 
+  // =========================================
+  // NORMAL MOBILE/PASSWORD LOGIN
+  // =========================================
+
+  const handleLogin = async (event) => {
+    event.preventDefault();
+
+    if (!/^[6-9]\d{9}$/.test(mobile)) {
+      await Swal.fire({
+        icon: "warning",
+        title: "Invalid Mobile Number",
+        text: "Please enter a valid 10-digit mobile number.",
+        confirmButtonColor: "#2e7d32",
+      });
+
+      return;
+    }
+
+    if (!password.trim()) {
+      await Swal.fire({
+        icon: "warning",
+        title: "Password Required",
+        text: "Please enter your password.",
+        confirmButtonColor: "#2e7d32",
+      });
+
+      return;
+    }
+
+    try {
+      setLoading(true);
+
+      // IMPORTANT:
+      // Keep this payload aligned with your Spring Boot
+      // /api/auth/login request DTO.
+      const loginData = {
+        login: "gh",
+        mobile: mobile,
+        username: "rahul.kumar@gmail.com",
+        password: password,
+      };
+
+      const response = await loginUser(loginData);
+
+      if (
+        !response ||
+        response.success === false ||
+        response.status === "ERROR" ||
+        response.status === "FAILURE"
+      ) {
+        throw new Error(
+          response?.message || "Invalid username or password."
+        );
+      }
+
+      // Store authentication token.
+      const token = response.token || response.accessToken;
+
+      if (token) {
+        localStorage.setItem("token", token);
+      }
+
+      // Store authenticated user information.
+      if (response.user) {
+        localStorage.setItem(
+          "user",
+          JSON.stringify(response.user)
+        );
+      }
+
+      // Store selected role if backend does not return it.
+      if (!response.user?.role) {
+        localStorage.setItem("role", role);
+      }
+
+      await Swal.fire({
+        icon: "success",
+        title: "Login Successful!",
+        text: "Welcome to TractorNow!",
+        confirmButtonText: "Continue",
+        confirmButtonColor: "#2e7d32",
+        timer: 2000,
+        timerProgressBar: true,
+      });
+
+      navigateByRole(response.user?.role?.toLowerCase() || role);
+
+    } catch (error) {
+      console.error("Login Error:", error);
+
+      await Swal.fire({
+        icon: "error",
+        title: "Login Failed!",
+        text:
+          error?.message ||
+          "Invalid username or password. Please try again.",
+        confirmButtonText: "Try Again",
+        confirmButtonColor: "#d33",
+      });
+
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // =========================================
+  // UI
+  // =========================================
 
   return (
     <div className="login-page">
+
       <LanguageSwitcher />
 
       <div className="login-container">
 
         {/* BRAND */}
+
         <div className="brand-section">
-          <div className="brand-logo">🚜</div>
+
+          <div className="brand-logo">
+            🚜
+          </div>
 
           <h1>{t("app.name")}</h1>
+
           <p>{t("app.tagline")}</p>
+
         </div>
 
         {/* LOGIN CARD */}
+
         <div className="login-card">
 
           <div className="login-header">
+
             <h2>{t("auth.login")}</h2>
+
             <p>{t("app.tagline")}</p>
+
           </div>
 
           {/* ROLE SELECTION */}
+
           <div className="role-container">
 
             <button
@@ -168,9 +415,18 @@ const handleLogin = async (event) => {
                 role === "farmer" ? "active" : ""
               }`}
               onClick={() => setRole("farmer")}
+              disabled={loading || googleLoading || facebookLoading}
+              aria-pressed={role === "farmer"}
             >
-              <span className="role-icon">👨‍🌾</span>
-              <span>{t("auth.farmer")}</span>
+
+              <span className="role-icon">
+                👨‍🌾
+              </span>
+
+              <span>
+                {t("auth.farmer")}
+              </span>
+
             </button>
 
             <button
@@ -179,24 +435,39 @@ const handleLogin = async (event) => {
                 role === "owner" ? "active" : ""
               }`}
               onClick={() => setRole("owner")}
+              disabled={loading || googleLoading || facebookLoading}
+              aria-pressed={role === "owner"}
             >
-              <span className="role-icon">🚜</span>
-              <span>{t("auth.equipmentOwner")}</span>
+
+              <span className="role-icon">
+                🚜
+              </span>
+
+              <span>
+                {t("auth.equipmentOwner")}
+              </span>
+
             </button>
 
           </div>
 
-          {/* LOGIN FORM */}
+          {/* NORMAL LOGIN FORM */}
+
           <form onSubmit={handleLogin}>
 
             {/* MOBILE */}
+
             <div className="form-group">
+
               <label htmlFor="mobile">
                 {t("auth.mobile")}
               </label>
 
               <div className="mobile-input">
-                <span className="country-code">+91</span>
+
+                <span className="country-code">
+                  +91
+                </span>
 
                 <input
                   id="mobile"
@@ -211,20 +482,27 @@ const handleLogin = async (event) => {
                       /\D/g,
                       ""
                     );
+
                     setMobile(value);
                   }}
                   required
+                  disabled={loading}
                 />
+
               </div>
+
             </div>
 
             {/* PASSWORD */}
+
             <div className="form-group">
+
               <label htmlFor="password">
                 {t("auth.password")}
               </label>
 
               <div className="password-input">
+
                 <input
                   id="password"
                   type={showPassword ? "text" : "password"}
@@ -235,6 +513,7 @@ const handleLogin = async (event) => {
                     setPassword(event.target.value)
                   }
                   required
+                  disabled={loading}
                 />
 
                 <button
@@ -249,61 +528,110 @@ const handleLogin = async (event) => {
                 >
                   {showPassword ? "🙈" : "👁️"}
                 </button>
+
               </div>
+
             </div>
 
             {/* FORGOT PASSWORD */}
+
             <div className="forgot-password">
+
               <Link to="/forgot-password">
                 {t("auth.forgotPassword")}
               </Link>
+
             </div>
 
             {/* LOGIN BUTTON */}
+
             <button
               type="submit"
               className="login-button"
-              disabled={loading}
+              disabled={loading || googleLoading || facebookLoading}
             >
-              {loading ? "Signing In..." : t("auth.login")}
+
+              {loading
+                ? "Signing In..."
+                : t("auth.login")}
+
             </button>
+
             {/* SOCIAL LOGIN DIVIDER */}
-<div className="social-login-divider">
-  <span>{t("auth.orContinueWith")}</span>
+
+            <div className="social-login-divider">
+
+              <span>
+                {t("auth.orContinueWith")}
+              </span>
+
+            </div>
+
+            {/* CONTINUE WITH GOOGLE */}
+
+{/* CONTINUE WITH GOOGLE */}
+
+<div className="google-login-wrapper">
+
+  <GoogleLogin
+    onSuccess={handleGoogleSuccess}
+
+    onError={() => {
+      setGoogleLoading(false);
+
+      Swal.fire({
+        icon: "error",
+        title: "Google Login Failed",
+        text: "Unable to connect to Google. Please try again.",
+        confirmButtonColor: "#2e7d32",
+      });
+    }}
+
+    useOneTap={false}
+
+    theme="outline"
+    size="large"
+    text="continue_with"
+    shape="rectangular"
+    width="100%"
+  />
+
 </div>
 
-{/* GOOGLE LOGIN */}
-<button
-  type="button"
-  className="social-login-button google-login"
-  onClick={() => handleSocialLogin("google")}
-  disabled={loading}
->
-  <img
-    src="https://www.gstatic.com/firebasejs/ui/2.0.0/images/auth/google.svg"
-    alt="Google"
-  />
-  <span>{t("auth.continueWithGoogle")}</span>
-</button>
 
-{/* FACEBOOK LOGIN */}
-<button
-  type="button"
-  className="social-login-button facebook-login"
-  onClick={() => handleSocialLogin("facebook")}
-  disabled={loading}
->
-  <span className="facebook-icon">f</span>
-  <span>{t("auth.continueWithFacebook")}</span>
-</button>
+            {/* CONTINUE WITH FACEBOOK */}
+
+            <button
+              type="button"
+              className="social-login-button facebook-login"
+              onClick={() => handleSocialLogin("facebook")}
+              disabled={loading || googleLoading || facebookLoading}
+            >
+
+              <span className="facebook-icon">
+                f
+              </span>
+
+              <span>
+                {facebookLoading
+                  ? "Connecting to Facebook..."
+                  : t("auth.continueWithFacebook")}
+              </span>
+
+            </button>
 
           </form>
 
           {/* REGISTER */}
+
           <div className="register-section">
-            <p>{t("auth.dontHaveAccount")}</p>
+
+            <p>
+              {t("auth.dontHaveAccount")}
+            </p>
 
             <div className="register-links">
+
               <Link to="/register/farmer">
                 {t("auth.registerAsFarmer")}
               </Link>
@@ -313,19 +641,27 @@ const handleLogin = async (event) => {
               <Link to="/register/owner">
                 {t("auth.registerAsOwner")}
               </Link>
+
             </div>
+
           </div>
 
         </div>
 
         {/* FOOTER */}
+
         <div className="footer">
+
           © {new Date().getFullYear()} {t("app.name")}
+
           <span>•</span>
+
           {t("app.tagline")}
+
         </div>
 
       </div>
+
     </div>
   );
 };

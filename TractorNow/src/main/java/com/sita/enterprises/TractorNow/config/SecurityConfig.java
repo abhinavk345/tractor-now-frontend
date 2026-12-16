@@ -31,6 +31,14 @@ public class SecurityConfig {
                                 "/api/auth/forgot-password",
                                 "/api/auth/verify-reset-otp",
                                 "/api/auth/forgot-password",
+                                "/api/auth/reset-password",
+                                "/api/auth/register/**",
+                                "/api/auth/login",
+                                "/api/auth/google",
+                                "/api/auth/google/complete-profile",
+                                "/api/auth/forgot-password",
+                                "/api/auth/verify-reset-otp",
+                                "/api/auth/google/**",
                                 "/api/auth/reset-password"
                         ).permitAll()
 

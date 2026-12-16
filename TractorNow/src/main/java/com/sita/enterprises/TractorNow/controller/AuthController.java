@@ -3,6 +3,7 @@ package com.sita.enterprises.TractorNow.controller;
 import com.sita.enterprises.TractorNow.dto.ApiResponse;
 import com.sita.enterprises.TractorNow.dto.auth.*;
 import com.sita.enterprises.TractorNow.service.AuthService;
+import com.sita.enterprises.TractorNow.service.GoogleAuthService;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -13,6 +14,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.Duration;
+import java.util.Map;
 
 @Slf4j
 @RestController
@@ -30,6 +32,7 @@ public class AuthController {
             "TRACTORNOW_RESET_SESSION";
 
     private final AuthService authService;
+    private final GoogleAuthService googleAuthService;
 
     @PostMapping("/register/farmer")
     public ResponseEntity<?> registerFarmer(
@@ -144,39 +147,51 @@ log.info("api started:registerFarmer");
         );
     }
 
-//    @PostMapping("/reset-password")
-//    public ResponseEntity<ApiResponse> resetPassword(
-//            @CookieValue(
-//                    name = RESET_COOKIE,
-//                    required = false
-//            ) String resetToken,
-//            @Valid @RequestBody ResetPasswordRequest request,
-//            HttpServletResponse servletResponse) {
-//
-//        authService.resetPassword(resetToken, request);
-//
-//        // Delete reset cookie after successful reset
-//        ResponseCookie deleteCookie =
-//                ResponseCookie.from(RESET_COOKIE, "")
-//                        .httpOnly(true)
-//                        .secure(cookieSecure)
-//                        .sameSite("Lax")
-//                        .path("/api/auth/reset-password")
-//                        .maxAge(Duration.ZERO)
-//                        .build();
-//
-//        servletResponse.addHeader(
-//                HttpHeaders.SET_COOKIE,
-//                deleteCookie.toString()
-//        );
-//
-//        return ResponseEntity.ok(
-//                new ApiResponse(
-//                        true,
-//                        "Password updated successfully."
-//                )
-//        );
-//    }
-//
+    @PostMapping("/google")
+    public ResponseEntity<?> googleLogin(
+            @Valid @RequestBody GoogleLoginRequest request) {
 
+        return ResponseEntity.ok(
+                googleAuthService.googleLogin(
+                        request.getCredential())
+        );
+    }
+
+    @PostMapping("/google/complete-profile")
+    public ResponseEntity<?> completeGoogleProfile(
+            @RequestHeader("Authorization") String authorization,
+            @Valid @RequestBody GoogleProfileRequest request) {
+
+        if (!authorization.startsWith("Bearer ")) {
+            return ResponseEntity.badRequest().body(
+                    Map.of("message", "Onboarding token required"));
+        }
+
+        String token = authorization.substring(7);
+
+        return ResponseEntity.ok(
+                googleAuthService.completeProfile(token, request)
+        );
+    }
+
+    @PostMapping("/google/send-email-otp")
+    public ResponseEntity<?> sendGoogleEmailOtp(
+            @Valid @RequestBody GoogleEmailOtpRequest request) {
+
+        return ResponseEntity.ok(
+                googleAuthService.sendGoogleEmailOtp(request.userId())
+        );
+    }
+
+    @PostMapping("/google/verify-email-otp")
+    public ResponseEntity<?> verifyGoogleEmailOtp(
+            @Valid @RequestBody GoogleVerifyEmailOtpRequest request) {
+
+        return ResponseEntity.ok(
+                googleAuthService.verifyGoogleEmailOtp(
+                        request.userId(),
+                        request.otp()
+                )
+        );
+    }
 }

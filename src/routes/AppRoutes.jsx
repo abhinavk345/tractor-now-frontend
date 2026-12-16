@@ -4,8 +4,8 @@ import { Routes, Route } from "react-router-dom";
 import Login from "../auth/Login";
 import FarmerRegister from "../auth/FarmerRegister";
 import OwnerRegister from "../auth/OwnerRegister";
-
 import FarmerHome from "../pages/farmer/FarmerHome";
+import GoogleCompleteProfile from "../../project/src/auth/GoogleCompleteProfile";
 
 const AppRoutes = () => {
   return (
@@ -45,6 +45,10 @@ const AppRoutes = () => {
       <Route
         path="/owner/dashboard"
         element={<h1>Owner Dashboard</h1>}
+      />
+      <Route
+        path="/google/complete-profile"
+        element={<GoogleCompleteProfile />}
       />
 
     </Routes>
