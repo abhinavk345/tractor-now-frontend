@@ -47,7 +47,10 @@ public class User {
 
     private Double longitude;
 
+    @Lob
+    @Column(columnDefinition = "LONGTEXT")
     private String profileImage;
+
 
     private Boolean mobileVerified;
 

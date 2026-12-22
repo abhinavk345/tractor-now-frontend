@@ -5,11 +5,14 @@ import com.sita.enterprises.TractorNow.entity.User;
 import com.sita.enterprises.TractorNow.enums.UserRole;
 import com.sita.enterprises.TractorNow.repository.UserRepository;
 import com.sita.enterprises.TractorNow.service.UserProfileService;
+import org.springframework.web.multipart.MultipartFile;
+import java.io.IOException;
+import java.util.Base64;
+import org.springframework.transaction.annotation.Transactional;
 
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -34,6 +37,64 @@ public class UserProfileServiceImpl implements UserProfileService {
         }
 
         return toResponse(user);
+    }
+
+    @Override
+    @Transactional
+    public String uploadProfileImage(Long userId, MultipartFile file) {
+
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("Please select an image.");
+        }
+
+        // Maximum image size: 5 MB
+        if (file.getSize() > 5 * 1024 * 1024) {
+            throw new IllegalArgumentException(
+                    "Image size must not exceed 5 MB."
+            );
+        }
+
+        String contentType = file.getContentType();
+
+        if (contentType == null ||
+                !(contentType.equals("image/jpeg") ||
+                        contentType.equals("image/png") ||
+                        contentType.equals("image/webp"))) {
+
+            throw new IllegalArgumentException(
+                    "Only JPG, PNG and WEBP images are allowed."
+            );
+        }
+
+        User user = userRepository.findById(userId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException("User not found.")
+                );
+
+        if (user.getRole() != UserRole.FARMER) {
+            throw new IllegalArgumentException(
+                    "Only farmers can update this profile."
+            );
+        }
+
+        try {
+            String base64 = Base64.getEncoder()
+                    .encodeToString(file.getBytes());
+
+            String imageData =
+                    "data:" + contentType + ";base64," + base64;
+
+            user.setProfileImage(imageData);
+
+            userRepository.save(user);
+
+            return imageData;
+
+        } catch (IOException e) {
+            throw new RuntimeException(
+                    "Unable to upload profile image.", e
+            );
+        }
     }
 
     @Override

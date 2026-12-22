@@ -1,16 +1,31 @@
-import React, { useEffect, useState } from "react";
+
+import React, { useEffect, useState, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
 
 import {
   getFarmerProfile,
   updateFarmerProfile,
+  uploadProfileImage,
 } from "../../services/UserProfileService";
 
 import "./Profile.css";
 
+const getStoredUser = () => {
+  try {
+    return JSON.parse(localStorage.getItem("user") || "null");
+  } catch {
+    return null;
+  }
+};
+
 const Profile = () => {
   const navigate = useNavigate();
+
+  const user = getStoredUser();
+  const userId = user?.id;
+
+  const fileInputRef = useRef(null);
 
   const [profile, setProfile] = useState({
     fullName: "",
@@ -20,18 +35,16 @@ const Profile = () => {
     district: "",
     state: "",
     pincode: "",
+    profileImage: "",
   });
 
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [editing, setEditing] = useState(false);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [imageError, setImageError] = useState(false);
 
-  const user = JSON.parse(
-    localStorage.getItem("user") || "{}"
-  );
-
-  const userId = user.id;
-
+  // Load profile only when the logged-in user changes.
   useEffect(() => {
     if (!localStorage.getItem("token") || !userId) {
       navigate("/login", { replace: true });
@@ -39,6 +52,7 @@ const Profile = () => {
     }
 
     loadProfile();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [userId]);
 
   const loadProfile = async () => {
@@ -55,29 +69,102 @@ const Profile = () => {
         district: data.district || "",
         state: data.state || "",
         pincode: data.pincode || "",
+        profileImage: data.profileImage || "",
       });
 
-      // Keep local user details synchronized.
+      setImageError(false);
+
+      const currentUser = getStoredUser() || {};
+
       localStorage.setItem(
         "user",
         JSON.stringify({
-          ...user,
+          ...currentUser,
           ...data,
         })
       );
-
     } catch (error) {
       console.error("Profile loading error:", error);
 
       Swal.fire(
         "Error",
-        error.response?.data?.message ||
-          "Unable to load your profile.",
+        error.response?.data?.message || "Unable to load your profile.",
         "error"
       );
-
     } finally {
       setLoading(false);
+    }
+  };
+
+  // Upload profile photo directly without temporary blob URLs.
+  const handleProfileImageChange = async (event) => {
+    const file = event.target.files?.[0];
+
+    if (!file) return;
+
+    if (file.size > 2 * 1024 * 1024) {
+      Swal.fire("Invalid Image", "Maximum image size is 2 MB.", "warning");
+      event.target.value = "";
+      return;
+    }
+
+    const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
+
+    if (!allowedTypes.includes(file.type)) {
+      Swal.fire(
+        "Invalid Image",
+        "Only JPG, PNG and WEBP images are allowed.",
+        "warning"
+      );
+      event.target.value = "";
+      return;
+    }
+
+    try {
+      setUploadingImage(true);
+
+      const currentUser = getStoredUser();
+
+      if (!currentUser?.id) {
+        throw new Error("User session not found. Please login again.");
+      }
+
+      const response = await uploadProfileImage(currentUser.id, file);
+
+      if (!response?.profileImage) {
+        throw new Error("Server did not return the uploaded image.");
+      }
+
+      // Update image from the server response only.
+      setImageError(false);
+
+      setProfile((previous) => ({
+        ...previous,
+        profileImage: response.profileImage,
+      }));
+
+      localStorage.setItem(
+        "user",
+        JSON.stringify({
+          ...currentUser,
+          profileImage: response.profileImage,
+        })
+      );
+
+      Swal.fire("Success", "Profile photo updated successfully!", "success");
+    } catch (error) {
+      console.error("Profile image upload error:", error);
+
+      Swal.fire(
+        "Upload Failed",
+        error.response?.data?.message ||
+          error.message ||
+          "Unable to upload profile photo.",
+        "error"
+      );
+    } finally {
+      setUploadingImage(false);
+      event.target.value = "";
     }
   };
 
@@ -102,27 +189,18 @@ const Profile = () => {
       return;
     }
 
-    if (
-      profile.pincode &&
-      !/^[0-9]{6}$/.test(profile.pincode)
-    ) {
-      Swal.fire(
-        "Invalid Pincode",
-        "Enter a valid 6-digit pincode.",
-        "warning"
-      );
+    if (profile.pincode && !/^[0-9]{6}$/.test(profile.pincode)) {
+      Swal.fire("Invalid Pincode", "Enter a valid 6-digit pincode.", "warning");
       return;
     }
 
     try {
       setSaving(true);
 
-      const updated = await updateFarmerProfile(
-        userId,
-        profile
-      );
+      const updated = await updateFarmerProfile(userId, profile);
 
-      setProfile({
+      setProfile((previous) => ({
+        ...previous,
         fullName: updated.fullName || "",
         mobile: updated.mobile || "",
         email: updated.email || "",
@@ -130,13 +208,17 @@ const Profile = () => {
         district: updated.district || "",
         state: updated.state || "",
         pincode: updated.pincode || "",
-      });
+        profileImage: updated.profileImage || previous.profileImage,
+      }));
+
+      const currentUser = getStoredUser() || {};
 
       localStorage.setItem(
         "user",
         JSON.stringify({
-          ...user,
+          ...currentUser,
           ...updated,
+          profileImage: updated.profileImage || currentUser.profileImage,
         })
       );
 
@@ -147,7 +229,6 @@ const Profile = () => {
         "Your profile has been updated successfully.",
         "success"
       );
-
     } catch (error) {
       console.error("Profile update error:", error);
 
@@ -158,10 +239,14 @@ const Profile = () => {
           "Unable to update your profile.",
         "error"
       );
-
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleCancel = () => {
+    setEditing(false);
+    loadProfile();
   };
 
   const handleLogout = async () => {
@@ -178,22 +263,21 @@ const Profile = () => {
     if (result.isConfirmed) {
       localStorage.removeItem("token");
       localStorage.removeItem("user");
-
       navigate("/login", { replace: true });
     }
   };
 
   if (loading) {
-    return (
-      <div className="profile-loading">
-        Loading your profile...
-      </div>
-    );
+    return <div className="profile-loading">Loading your profile...</div>;
   }
+
+  const profileInitial = (profile.fullName || "F")
+    .trim()
+    .charAt(0)
+    .toUpperCase();
 
   return (
     <div className="farmer-profile-page">
-
       {/* HEADER */}
       <header className="profile-header">
         <div>
@@ -201,37 +285,67 @@ const Profile = () => {
           <p>Manage your TractorNow account</p>
         </div>
 
-        <button
-          className="profile-logout-button"
-          onClick={handleLogout}
-        >
+        <button className="profile-logout-button" onClick={handleLogout}>
           Logout
         </button>
       </header>
 
       {/* PROFILE CARD */}
       <section className="profile-card">
-
         <div className="profile-user-header">
+          {/* PROFILE PHOTO */}
+          <div className="profile-photo-section">
+            <div className="profile-photo-wrapper">
+              {profile.profileImage && !imageError ? (
+                <img
+                  src={profile.profileImage}
+                  alt=""
+                  className="profile-photo"
+                  onError={() => setImageError(true)}
+                />
+              ) : (
+                <div className="profile-photo-fallback">
+                  {profileInitial}
+                </div>
+              )}
 
-          <div className="profile-avatar">
-            {profile.fullName
-              ? profile.fullName.charAt(0).toUpperCase()
-              : "F"}
+              {uploadingImage && (
+                <div className="profile-image-overlay">
+                  Uploading...
+                </div>
+              )}
+            </div>
+
+            <input
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              ref={fileInputRef}
+              onChange={handleProfileImageChange}
+              hidden
+            />
+
+            <button
+              type="button"
+              className="profile-photo-button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploadingImage}
+            >
+              {uploadingImage ? "Uploading..." : "Change Profile Photo"}
+            </button>
+
+            <small>JPG, PNG or WEBP (Maximum 5 MB)</small>
           </div>
 
           <div>
             <h2>{profile.fullName || "Farmer"}</h2>
             <p>Farmer Account</p>
-            <span className="profile-role-badge">
-              FARMER
-            </span>
+            <span className="profile-role-badge">FARMER</span>
           </div>
-
         </div>
 
         <div className="profile-divider" />
 
+        {/* PERSONAL INFORMATION */}
         <div className="profile-section-heading">
           <div>
             <h3>Personal Information</h3>
@@ -249,9 +363,7 @@ const Profile = () => {
         </div>
 
         <form onSubmit={handleUpdate}>
-
           <div className="profile-form-grid">
-
             <div className="profile-field">
               <label>Full Name</label>
               <input
@@ -326,19 +438,14 @@ const Profile = () => {
                 maxLength={6}
               />
             </div>
-
           </div>
 
           {editing && (
             <div className="profile-form-actions">
-
               <button
                 type="button"
                 className="profile-cancel-button"
-                onClick={() => {
-                  setEditing(false);
-                  loadProfile();
-                }}
+                onClick={handleCancel}
                 disabled={saving}
               >
                 Cancel
@@ -351,43 +458,33 @@ const Profile = () => {
               >
                 {saving ? "Saving..." : "Save Changes"}
               </button>
-
             </div>
           )}
-
         </form>
-
       </section>
 
       {/* ACCOUNT INFORMATION */}
       <section className="profile-card profile-account-card">
-
         <h3>Account Information</h3>
 
         <div className="profile-account-row">
           <span>Mobile Verification</span>
-          <strong>
-            {user.mobileVerified ? "Verified" : "Not Verified"}
-          </strong>
+          <strong>{user?.mobileVerified ? "Verified" : "Not Verified"}</strong>
         </div>
 
         <div className="profile-account-row">
           <span>Email Verification</span>
-          <strong>
-            {user.emailVerified ? "Verified" : "Not Verified"}
-          </strong>
+          <strong>{user?.emailVerified ? "Verified" : "Not Verified"}</strong>
         </div>
 
         <div className="profile-account-row">
           <span>Account Type</span>
           <strong>Farmer</strong>
         </div>
-
       </section>
 
-      {/* BOTTOM NAVIGATION - KEEP EXISTING DESIGN */}
+      {/* BOTTOM NAVIGATION - EXISTING DESIGN PRESERVED */}
       <nav className="bottom-navigation">
-
         <button
           type="button"
           className="bottom-nav-item"
@@ -432,9 +529,7 @@ const Profile = () => {
           <span>👤</span>
           <small>Profile</small>
         </button>
-
       </nav>
-
     </div>
   );
 };

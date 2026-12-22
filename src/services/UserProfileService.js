@@ -1,3 +1,4 @@
+
 import axios from "axios";
 
 const API_BASE_URL =
@@ -6,22 +7,24 @@ const API_BASE_URL =
 
 const api = axios.create({
   baseURL: API_BASE_URL,
-  headers: {
-    "Content-Type": "application/json",
-  },
   withCredentials: true,
 });
 
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("token");
+// Attach JWT token to every request
+api.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem("token");
 
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
 
-  return config;
-});
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
 
+// GET Farmer Profile
 export const getFarmerProfile = async (userId) => {
   const response = await api.get(
     `/users/${userId}/profile`
@@ -30,6 +33,7 @@ export const getFarmerProfile = async (userId) => {
   return response.data.data;
 };
 
+// UPDATE Farmer Profile
 export const updateFarmerProfile = async (
   userId,
   profileData
@@ -41,3 +45,19 @@ export const updateFarmerProfile = async (
 
   return response.data.data;
 };
+
+// UPLOAD Profile Image
+export const uploadProfileImage = async (userId, file) => {
+  const formData = new FormData();
+
+  formData.append("file", file);
+
+  const response = await api.put(
+    `/users/${userId}/profile-image`,
+    formData
+  );
+
+  return response.data;
+};
+
+export default api;

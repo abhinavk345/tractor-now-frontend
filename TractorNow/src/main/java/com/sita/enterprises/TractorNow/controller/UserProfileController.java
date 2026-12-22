@@ -7,8 +7,10 @@ import jakarta.validation.Valid;
 
 import lombok.RequiredArgsConstructor;
 
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -55,5 +57,26 @@ public class UserProfileController {
         );
 
         return ResponseEntity.ok(response);
+    }
+
+    @PutMapping(
+            value = "/{userId}/profile-image",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+    )
+    public ResponseEntity<?> uploadProfileImage(
+            @PathVariable Long userId,
+            @RequestParam("file") MultipartFile file
+    ) {
+
+        String image =
+                userProfileService.uploadProfileImage(userId, file);
+
+        return ResponseEntity.ok(
+                Map.of(
+                        "success", true,
+                        "message", "Profile photo updated successfully.",
+                        "profileImage", image
+                )
+        );
     }
 }

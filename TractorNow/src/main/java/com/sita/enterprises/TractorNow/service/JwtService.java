@@ -73,18 +73,6 @@ public class JwtService {
     }
 
     public String generateToken(User user) {
-
-        Date now = new Date();
-
-        return Jwts.builder()
-                .subject(user.getId().toString())
-                .claim("email", user.getEmail())
-                .claim("role", user.getRole().name())
-                .issuedAt(now)
-                .expiration(
-                        new Date(now.getTime() + expirationMs)
-                )
-                .signWith(secretKey)
-                .compact();
+        return generateAccessToken(user);
     }
 }

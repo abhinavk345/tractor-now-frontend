@@ -6,7 +6,7 @@ import FarmerRegister from "./auth/FarmerRegister";
 import OwnerRegister from "./auth/OwnerRegister";
 import GoogleCompleteProfile from "./auth/GoogleCompleteProfile";
 import VerifyGoogleEmail from "./auth/VerifyGoogleEmail";
-
+import Location from "./pages/farmer/Location";
 import ForgotPassword from "./pages/ForgotPassword";
 
 import FarmerHome from "./pages/farmer/FarmerHome";
@@ -167,6 +167,7 @@ function App() {
           element={<NotFound />}
         />
 
+<Route path="/location" element={<Location />} />
       </Routes>
     </BrowserRouter>
   );
