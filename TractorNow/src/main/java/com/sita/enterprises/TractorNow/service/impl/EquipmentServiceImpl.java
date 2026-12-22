@@ -135,6 +135,7 @@ public class EquipmentServiceImpl implements EquipmentService {
         return result;
     }
 
+
     @Override
     @Transactional(readOnly = true)
     public Object nearby(
@@ -145,8 +146,7 @@ public class EquipmentServiceImpl implements EquipmentService {
 
         validateCoordinates(latitude, longitude);
 
-        double searchRadius =
-                radius == null ? 20.0 : radius;
+        double searchRadius = radius == null ? 20.0 : radius;
 
         if (searchRadius <= 0) {
             throw new IllegalArgumentException(
@@ -176,9 +176,14 @@ public class EquipmentServiceImpl implements EquipmentService {
 
                                 response.put(
                                         "distance",
-                                        Math.round(distance * 100.0)
-                                                / 100.0
+                                        Math.round(distance * 100.0) / 100.0
                                 );
+
+                                response.put("distanceAvailable", true);
+
+                            } else {
+                                response.put("distance", null);
+                                response.put("distanceAvailable", false);
                             }
 
                             return response;
@@ -186,27 +191,35 @@ public class EquipmentServiceImpl implements EquipmentService {
 
                         .filter(e -> {
 
-                            Object distance =
-                                    e.get("distance");
+                            Object distance = e.get("distance");
 
-                            return distance != null
-                                    && ((Number) distance)
-                                    .doubleValue()
+                            // Include equipment without GPS coordinates.
+                            if (distance == null) {
+                                return true;
+                            }
+
+                            return ((Number) distance).doubleValue()
                                     <= searchRadius;
                         })
 
                         .sorted(
-                                Comparator.comparingDouble(
-                                        e -> ((Number)
-                                                e.get("distance"))
-                                                .doubleValue()
-                                )
+                Comparator
+                        .comparing(
+                                (Map<String, Object> e) ->
+                                        e.get("distance") == null
                         )
+                        .thenComparingDouble(
+                                e -> e.get("distance") == null
+                                        ? Double.MAX_VALUE
+                                        : ((Number) e.get("distance")).doubleValue()
+                        )
+        )
 
                         .collect(Collectors.toList());
 
         return result;
     }
+
 
     @Override
     public Object create(EquipmentRequest request) {
@@ -329,6 +342,39 @@ public class EquipmentServiceImpl implements EquipmentService {
         return toResponse(
                 equipmentRepository.save(equipment)
         );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Object getCategoryCounts() {
+
+        Map<EquipmentType, Long> counts =
+                equipmentRepository
+                        .countActiveEquipmentByType()
+                        .stream()
+                        .collect(Collectors.toMap(
+                                row -> (EquipmentType) row[0],
+                                row -> (Long) row[1]
+                        ));
+
+        List<Map<String, Object>> result =
+                Arrays.stream(EquipmentType.values())
+                        .map(type -> {
+                            Map<String, Object> category =
+                                    new HashMap<>();
+
+                            category.put("id", type.name());
+                            category.put("name", type.name());
+                            category.put(
+                                    "count",
+                                    counts.getOrDefault(type, 0L)
+                            );
+
+                            return category;
+                        })
+                        .collect(Collectors.toList());
+
+        return result;
     }
 
     @Override

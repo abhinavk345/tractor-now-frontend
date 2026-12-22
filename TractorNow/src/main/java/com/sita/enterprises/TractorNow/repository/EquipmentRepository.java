@@ -3,6 +3,7 @@ package com.sita.enterprises.TractorNow.repository;
 import com.sita.enterprises.TractorNow.entity.Equipment;
 import com.sita.enterprises.TractorNow.enums.EquipmentType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 
 import java.util.List;
 
@@ -22,4 +23,12 @@ public interface EquipmentRepository
     List<Equipment> findByOwnerIdAndActiveTrue(
             Long ownerId
     );
+
+    @Query("""
+    SELECT e.type, COUNT(e.id)
+    FROM Equipment e
+    WHERE e.active = true
+    GROUP BY e.type
+""")
+    List<Object[]> countActiveEquipmentByType();
 }

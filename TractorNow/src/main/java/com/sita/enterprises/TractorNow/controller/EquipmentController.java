@@ -142,4 +142,12 @@ public class EquipmentController {
                 )
         );
     }
+
+    @GetMapping("/categories")
+    public ResponseEntity<?> getCategories() {
+
+        return ResponseEntity.ok(
+                equipmentService.getCategoryCounts()
+        );
+    }
 }

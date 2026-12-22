@@ -44,4 +44,6 @@ public interface EquipmentService {
     Object getOwnerEquipment(
             Long ownerId
     );
+
+    Object getCategoryCounts();
 }

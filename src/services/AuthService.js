@@ -135,6 +135,22 @@ export const resetPassword = async (data) => {
   }
 };
 
+// ======================================
+// EQUIPMENT CATEGORY API
+// ======================================
+
+export const getEquipmentCategories = async () => {
+  try {
+    const response = await api.get("/equipment/categories");
+    return response.data;
+  } catch (error) {
+    throw handleApiError(
+      error,
+      "Unable to load equipment categories."
+    );
+  }
+};
+
 export default api;
 
  

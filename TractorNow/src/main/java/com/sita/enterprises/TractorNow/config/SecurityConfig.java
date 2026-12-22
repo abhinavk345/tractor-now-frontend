@@ -15,6 +15,7 @@ import org.springframework.security.web.SecurityFilterChain;
 @EnableWebSecurity
 public class SecurityConfig {
 
+
     @Bean
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http) throws Exception {
@@ -23,6 +24,8 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
 
                 .authorizeHttpRequests(auth -> auth
+
+                        // Public authentication endpoints
                         .requestMatchers(
                                 "/api/auth/register",
                                 "/api/auth/register/**",
@@ -30,31 +33,41 @@ public class SecurityConfig {
                                 "/api/auth/login/**",
                                 "/api/auth/forgot-password",
                                 "/api/auth/verify-reset-otp",
-                                "/api/auth/forgot-password",
                                 "/api/auth/reset-password",
-                                "/api/auth/register/**",
-                                "/api/auth/login",
                                 "/api/auth/google",
-                                "/api/auth/google/complete-profile",
-                                "/api/auth/forgot-password",
-                                "/api/auth/verify-reset-otp",
-                                "/api/auth/google/**",
-                                "/api/auth/reset-password"
+                                "/api/auth/google/**"
                         ).permitAll()
 
+                        // Public equipment and category endpoints
+                        .requestMatchers(
+                                "/api/equipment/**",
+                                "/api/equipment-category-images"
+                        ).permitAll()
+
+                        // Public static images
+                        .requestMatchers(
+                                "/images/**",
+                                "/css/**",
+                                "/js/**",
+                                "/favicon.ico"
+                        ).permitAll()
+
+                        // Protected test endpoint
                         .requestMatchers("/api/auth/test").authenticated()
 
+                        // All remaining endpoints require authentication
                         .anyRequest().authenticated()
                 )
 
-                // Enable Basic Authentication
-                .httpBasic(basic->basic.disable())
+                // Disable HTTP Basic authentication
+                .httpBasic(basic -> basic.disable())
 
                 // Disable form login
                 .formLogin(form -> form.disable());
 
         return http.build();
     }
+
 
     @Bean
     public PasswordEncoder passwordEncoder() {
