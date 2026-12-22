@@ -1,6 +1,7 @@
 import React from "react";
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-
+import "./FarmerHome.css";
 import { useLanguage } from "../../context/LanguageContext";
 
 const equipmentCategories = [
@@ -119,6 +120,107 @@ const FarmerHome = () => {
   const { t } = useLanguage();
   const navigate = useNavigate();
 
+  const savedLocation = JSON.parse(
+    localStorage.getItem("farmerLocation") || "null"
+  );
+
+  const [location, setLocation] = useState(savedLocation);
+  const [locationLoading, setLocationLoading] = useState(false);
+
+  const handleUpdateLocation = () => {
+    if (!navigator.geolocation) {
+      alert("Your browser does not support GPS location.");
+      return;
+    }
+
+    setLocationLoading(true);
+
+    navigator.geolocation.getCurrentPosition(
+      async (position) => {
+        try {
+          const latitude = position.coords.latitude;
+          const longitude = position.coords.longitude;
+
+          const url = new URL(
+            "https://nominatim.openstreetmap.org/reverse"
+          );
+
+          url.search = new URLSearchParams({
+            lat: String(latitude),
+            lon: String(longitude),
+            format: "jsonv2",
+            addressdetails: "1",
+            "accept-language": "en",
+          }).toString();
+
+          const response = await fetch(url.toString());
+
+          if (!response.ok) {
+            throw new Error("Address lookup failed");
+          }
+
+          const data = await response.json();
+          const address = data.address || {};
+
+          const village =
+            address.village ||
+            address.town ||
+            address.hamlet ||
+            address.suburb ||
+            address.city ||
+            address.neighbourhood ||
+            "";
+
+          const district =
+            address.state_district ||
+            address.county ||
+            address.district ||
+            "";
+
+          const state = address.state || "";
+
+          const updatedLocation = {
+            latitude,
+            longitude,
+            village,
+            district,
+            state,
+          };
+
+          setLocation(updatedLocation);
+
+          localStorage.setItem(
+            "farmerLocation",
+            JSON.stringify(updatedLocation)
+          );
+
+        } catch (error) {
+          console.error("Location update failed:", error);
+          alert("Unable to find your address. Please try again.");
+        } finally {
+          setLocationLoading(false);
+        }
+      },
+
+      (error) => {
+        console.error("GPS error:", error);
+        setLocationLoading(false);
+
+        if (error.code === 1) {
+          alert("Please allow location permission in your browser.");
+        } else {
+          alert("Unable to fetch GPS location. Please try again.");
+        }
+      },
+
+      {
+        enableHighAccuracy: true,
+        timeout: 20000,
+        maximumAge: 0,
+      }
+    );
+  };
+
   return (
     <div className="app-layout">
 
@@ -180,35 +282,53 @@ const FarmerHome = () => {
 
         {/* ================= LOCATION ================= */}
 
-        <section className="location-banner">
+        {/* ================= LOCATION ================= */}
 
-          <div className="location-icon">
-            📍
-          </div>
+<section className="location-banner">
 
-          <div className="location-info">
+  <div className="location-icon">
+    📍
+  </div>
 
-            <span>
-              {t("location.currentLocation")}
-            </span>
+  <div className="location-info">
 
-            <strong>
-              Rampur, Patna
-            </strong>
+    <span>
+      {t("location.currentLocation")}
+    </span>
 
-          </div>
+    <strong>
+      {locationLoading
+        ? "Fetching your location..."
+        : location
+          ? [
+              location.village,
+              location.district,
+              location.state
+            ].filter(Boolean).join(", ") || "Location unavailable"
+          : "Location not detected"}
+    </strong>
 
-          <button
-            type="button"
-            className="text-button"
-            onClick={() =>
-              navigate("/location")
-            }
-          >
-            {t("location.changeLocation")}
-          </button>
+  </div>
 
-        </section>
+  <button
+    type="button"
+    className="text-button"
+    onClick={handleUpdateLocation}
+    disabled={locationLoading}
+  >
+
+    {locationLoading ? (
+      <>
+        <span className="location-spinner"></span>
+        Updating...
+      </>
+    ) : (
+      "Update Location"
+    )}
+
+  </button>
+
+</section>
 
         {/* ================= WELCOME ================= */}
 

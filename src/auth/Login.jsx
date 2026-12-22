@@ -298,12 +298,17 @@ const handleGoogleSuccess = async (credentialResponse) => {
       // IMPORTANT:
       // Keep this payload aligned with your Spring Boot
       // /api/auth/login request DTO.
-      const loginData = {
-        login: "gh",
+          const loginData = {
+        login: mobile,
+        username: mobile,
         mobile: mobile,
-        username: "rahul.kumar@gmail.com",
         password: password,
       };
+
+      console.log("Login request:", {
+  ...loginData,
+  password: "[HIDDEN]",
+});
 
       const response = await loginUser(loginData);
 

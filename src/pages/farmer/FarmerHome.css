@@ -1,0 +1,38 @@
+.location-banner {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.location-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.location-info strong {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.location-banner .text-button:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.location-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #c8e6c9;
+  border-top-color: #2e7d32;
+  border-radius: 50%;
+  animation: locationSpin 0.7s linear infinite;
+  vertical-align: middle;
+  margin-right: 6px;
+}
+
+@keyframes locationSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}

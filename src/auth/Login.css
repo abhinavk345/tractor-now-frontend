@@ -851,3 +851,21 @@ input:focus-visible {
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+.google-login-wrapper {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin: 18px 0;
+  overflow: hidden;
+}
+
+.google-login-wrapper > div {
+  width: 100% !important;
+  max-width: 100%;
+}
+
+.google-login-wrapper iframe {
+  max-width: 100%;
+}
