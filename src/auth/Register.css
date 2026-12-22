@@ -513,3 +513,68 @@
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+/* USE MY CURRENT LOCATION BUTTON */
+.current-location-button {
+  width: 100%;
+  padding: 13px 18px;
+  margin: 12px 0 18px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+
+  background: linear-gradient(135deg, #e8f5e9, #c8e6c9);
+  color: #1b5e20;
+
+  border: 1.5px solid #4caf50;
+  border-radius: 10px;
+
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+
+  cursor: pointer;
+  transition: all 0.25s ease;
+}
+
+/* HOVER EFFECT */
+.current-location-button:hover:not(:disabled) {
+  background: linear-gradient(135deg, #2e7d32, #43a047);
+  color: #ffffff;
+  border-color: #2e7d32;
+
+  transform: translateY(-2px);
+  box-shadow: 0 5px 14px rgba(46, 125, 50, 0.22);
+}
+
+/* CLICK EFFECT */
+.current-location-button:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+/* DISABLED / LOADING STATE */
+.current-location-button:disabled {
+  background: #eeeeee;
+  color: #888888;
+  border-color: #cccccc;
+  cursor: not-allowed;
+  opacity: 0.8;
+  box-shadow: none;
+}
+
+/* KEYBOARD ACCESSIBILITY */
+.current-location-button:focus-visible {
+  outline: 3px solid rgba(46, 125, 50, 0.3);
+  outline-offset: 3px;
+}
+
+/* MOBILE RESPONSIVE */
+@media (max-width: 600px) {
+  .current-location-button {
+    padding: 12px;
+    font-size: 14px;
+    border-radius: 8px;
+  }
+}

@@ -151,6 +151,26 @@ export const getEquipmentCategories = async () => {
   }
 };
 
+// ======================================
+// EQUIPMENT OWNER REGISTRATION API
+// ======================================
+
+export const registerEquipmentOwner = async (ownerData) => {
+  try {
+    const response = await api.post(
+      "/auth/register/owner",
+      ownerData
+    );
+
+    return response.data;
+  } catch (error) {
+    throw handleApiError(
+      error,
+      "Unable to register equipment owner. Please try again."
+    );
+  }
+};
+
 export default api;
 
  

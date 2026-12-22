@@ -27,13 +27,28 @@ const Login = () => {
   // COMMON NAVIGATION AFTER LOGIN
   // =========================================
 
-  const navigateByRole = (userRole) => {
-    if (userRole === "owner") {
-      navigate("/owner/dashboard", { replace: true });
-    } else {
-      navigate("/farmer/home", { replace: true });
-    }
-  };
+const navigateByRole = (userRole) => {
+  const normalizedRole = String(userRole || "")
+    .trim()
+    .toUpperCase();
+
+  if (
+    normalizedRole === "OWNER" ||
+    normalizedRole === "EQUIPMENT_OWNER"
+  ) {
+    navigate("/owner/dashboard", { replace: true });
+  } else if (normalizedRole === "FARMER") {
+    navigate("/farmer/home", { replace: true });
+  } else {
+    console.error("Unknown user role:", userRole);
+
+    Swal.fire({
+      icon: "error",
+      title: "Role Not Found",
+      text: "Your account role could not be identified. Please contact support.",
+    });
+  }
+};
 
   // =========================================
   // GOOGLE / FACEBOOK OAUTH2 LOGIN
@@ -69,7 +84,7 @@ const Login = () => {
 
       const oauthUrl = new URL(
         `/oauth2/authorization/${provider}`,
-        `${backendUrl}/`
+        `${backendUrl}/`,
       );
 
       // Preserve selected user role.
@@ -77,7 +92,6 @@ const Login = () => {
 
       // Redirect browser to Spring Security OAuth2.
       window.location.assign(oauthUrl.toString());
-
     } catch (error) {
       console.error("Social login initialization error:", error);
 
@@ -93,175 +107,162 @@ const Login = () => {
     }
   };
 
+  const handleGoogleSuccess = async (credentialResponse) => {
+    setGoogleLoading(true);
 
-const handleGoogleSuccess = async (credentialResponse) => {
-  setGoogleLoading(true);
-
-  try {
-    // 1. Validate Google credential
-    if (!credentialResponse?.credential) {
-      throw new Error("Google authentication credential is missing.");
-    }
-
-    // 2. Send Google credential to Spring Boot backend
-    const result = await googleLogin(
-      credentialResponse.credential
-    );
-
-    if (!result || !result.status) {
-      throw new Error(
-        result?.message || "Invalid response received from server."
-      );
-    }
-
-    // 3. Handle backend response
-    switch (result.status) {
-
-      // =====================================
-      // EXISTING USER LOGIN SUCCESS
-      // =====================================
-      case "SUCCESS": {
-        if (!result.token) {
-          throw new Error("Authentication token is missing.");
-        }
-
-        localStorage.setItem("token", result.token);
-
-        if (result.user) {
-          localStorage.setItem(
-            "user",
-            JSON.stringify(result.user)
-          );
-        }
-
-        await Swal.fire({
-          icon: "success",
-          title: "Login Successful!",
-          text: "Welcome to TractorNow!",
-          timer: 1500,
-          showConfirmButton: false,
-        });
-
-        const userRole = result.user?.role;
-
-        if (
-          userRole === "OWNER" ||
-          userRole === "EQUIPMENT_OWNER" ||
-          userRole === "owner"
-        ) {
-          navigate("/owner/dashboard", { replace: true });
-        } else {
-          navigate("/farmer/home", { replace: true });
-        }
-
-        break;
+    try {
+      // 1. Validate Google credential
+      if (!credentialResponse?.credential) {
+        throw new Error("Google authentication credential is missing.");
       }
 
-      // =====================================
-      // FIRST-TIME GOOGLE USER
-      // =====================================
-      case "PROFILE_REQUIRED": {
-        if (!result.onboardingToken) {
-          throw new Error("Onboarding token is missing.");
-        }
+      // 2. Send Google credential to Spring Boot backend
+      const result = await googleLogin(credentialResponse.credential);
 
-        navigate("/google/complete-profile", {
-          state: {
-            onboardingToken: result.onboardingToken,
-            email: result.email || "",
-            fullName: result.fullName || "",
-            picture: result.picture || "",
-            role: role,
-          },
-          replace: true,
-        });
-
-        break;
-      }
-
-      // =====================================
-      // MOBILE VERIFICATION REQUIRED
-      // =====================================
-      case "MOBILE_VERIFICATION_REQUIRED": {
-
-        if (!result.onboardingToken) {
-          throw new Error("Onboarding token is missing.");
-        }
-
-        navigate("/verify-mobile", {
-          state: {
-            onboardingToken: result.onboardingToken,
-            userId: result.userId,
-            mobile: result.mobile || "",
-            email: result.email || "",
-          },
-          replace: true,
-        });
-
-        break;
-      }
-
-      // =====================================
-      // EXISTING ACCOUNT LINK REQUIRED
-      // =====================================
-      case "ACCOUNT_LINK_REQUIRED": {
-
-        await Swal.fire({
-          icon: "info",
-          title: "Account Already Exists",
-          text:
-            result.message ||
-            "Please log in using your existing account.",
-          confirmButtonColor: "#2e7d32",
-        });
-
-        break;
-      }
-
-      // =====================================
-      // EMAIL VERIFICATION REQUIRED
-      // =====================================
-      case "EMAIL_VERIFICATION_REQUIRED": {
-
-        navigate("/verify-email", {
-          state: {
-            email: result.email || "",
-            onboardingToken: result.onboardingToken || "",
-          },
-          replace: true,
-        });
-
-        break;
-      }
-
-      // =====================================
-      // UNEXPECTED RESPONSE
-      // =====================================
-      default: {
+      if (!result || !result.status) {
         throw new Error(
-          result.message ||
-          `Unexpected Google login status: ${result.status}`
+          result?.message || "Invalid response received from server.",
         );
       }
+
+      // 3. Handle backend response
+      switch (result.status) {
+        // =====================================
+        // EXISTING USER LOGIN SUCCESS
+        // =====================================
+        case "SUCCESS": {
+          if (!result.token) {
+            throw new Error("Authentication token is missing.");
+          }
+
+          localStorage.setItem("token", result.token);
+
+          if (result.user) {
+            localStorage.setItem("user", JSON.stringify(result.user));
+          }
+
+          await Swal.fire({
+            icon: "success",
+            title: "Login Successful!",
+            text: "Welcome to TractorNow!",
+            timer: 1500,
+            showConfirmButton: false,
+          });
+
+          const userRole = result.user?.role;
+
+          if (
+            userRole === "OWNER" ||
+            userRole === "EQUIPMENT_OWNER" ||
+            userRole === "owner"
+          ) {
+            navigate("/owner/dashboard", { replace: true });
+          } else {
+            navigate("/farmer/home", { replace: true });
+          }
+
+          break;
+        }
+
+        // =====================================
+        // FIRST-TIME GOOGLE USER
+        // =====================================
+        case "PROFILE_REQUIRED": {
+          if (!result.onboardingToken) {
+            throw new Error("Onboarding token is missing.");
+          }
+
+          navigate("/google/complete-profile", {
+            state: {
+              onboardingToken: result.onboardingToken,
+              email: result.email || "",
+              fullName: result.fullName || "",
+              picture: result.picture || "",
+              role: role,
+            },
+            replace: true,
+          });
+
+          break;
+        }
+
+        // =====================================
+        // MOBILE VERIFICATION REQUIRED
+        // =====================================
+        case "MOBILE_VERIFICATION_REQUIRED": {
+          if (!result.onboardingToken) {
+            throw new Error("Onboarding token is missing.");
+          }
+
+          navigate("/verify-mobile", {
+            state: {
+              onboardingToken: result.onboardingToken,
+              userId: result.userId,
+              mobile: result.mobile || "",
+              email: result.email || "",
+            },
+            replace: true,
+          });
+
+          break;
+        }
+
+        // =====================================
+        // EXISTING ACCOUNT LINK REQUIRED
+        // =====================================
+        case "ACCOUNT_LINK_REQUIRED": {
+          await Swal.fire({
+            icon: "info",
+            title: "Account Already Exists",
+            text:
+              result.message || "Please log in using your existing account.",
+            confirmButtonColor: "#2e7d32",
+          });
+
+          break;
+        }
+
+        // =====================================
+        // EMAIL VERIFICATION REQUIRED
+        // =====================================
+        case "EMAIL_VERIFICATION_REQUIRED": {
+          navigate("/verify-email", {
+            state: {
+              email: result.email || "",
+              onboardingToken: result.onboardingToken || "",
+            },
+            replace: true,
+          });
+
+          break;
+        }
+
+        // =====================================
+        // UNEXPECTED RESPONSE
+        // =====================================
+        default: {
+          throw new Error(
+            result.message ||
+              `Unexpected Google login status: ${result.status}`,
+          );
+        }
+      }
+    } catch (error) {
+      console.error("Google login error:", error);
+
+      await Swal.fire({
+        icon: "error",
+        title: "Google Login Failed",
+        text:
+          error.response?.data?.message ||
+          error.message ||
+          "Unable to login with Google. Please try again.",
+        confirmButtonColor: "#2e7d32",
+      });
+    } finally {
+      setGoogleLoading(false);
     }
-
-  } catch (error) {
-    console.error("Google login error:", error);
-
-    await Swal.fire({
-      icon: "error",
-      title: "Google Login Failed",
-      text:
-        error.response?.data?.message ||
-        error.message ||
-        "Unable to login with Google. Please try again.",
-      confirmButtonColor: "#2e7d32",
-    });
-
-  } finally {
-    setGoogleLoading(false);
-  }
-};
+  };
 
   // =========================================
   // NORMAL MOBILE/PASSWORD LOGIN
@@ -298,7 +299,7 @@ const handleGoogleSuccess = async (credentialResponse) => {
       // IMPORTANT:
       // Keep this payload aligned with your Spring Boot
       // /api/auth/login request DTO.
-          const loginData = {
+      const loginData = {
         login: mobile,
         username: mobile,
         mobile: mobile,
@@ -306,11 +307,36 @@ const handleGoogleSuccess = async (credentialResponse) => {
       };
 
       console.log("Login request:", {
-  ...loginData,
-  password: "[HIDDEN]",
-});
+        ...loginData,
+        password: "[HIDDEN]",
+      });
 
       const response = await loginUser(loginData);
+
+      
+      const token = response.token || response.accessToken;
+      const loggedInUser = response.user || response;
+
+      if (!token) {
+        throw new Error("Authentication token is missing.");
+      }
+
+      const userRole = loggedInUser.role;
+          if (!userRole) {
+      throw new Error("User role is missing from login response.");
+    }
+
+      localStorage.setItem("token", token);
+      localStorage.setItem("user", JSON.stringify(loggedInUser));
+
+      if (
+        loggedInUser.role === "EQUIPMENT_OWNER" ||
+        loggedInUser.role === "OWNER"
+      ) {
+        navigate("/owner/dashboard", { replace: true });
+      } else {
+        navigate("/farmer/home", { replace: true });
+      }
 
       if (
         !response ||
@@ -318,13 +344,11 @@ const handleGoogleSuccess = async (credentialResponse) => {
         response.status === "ERROR" ||
         response.status === "FAILURE"
       ) {
-        throw new Error(
-          response?.message || "Invalid username or password."
-        );
+        throw new Error(response?.message || "Invalid username or password.");
       }
 
       // Store authentication token.
-      const token = response.token || response.accessToken;
+      
 
       if (token) {
         localStorage.setItem("token", token);
@@ -332,10 +356,7 @@ const handleGoogleSuccess = async (credentialResponse) => {
 
       // Store authenticated user information.
       if (response.user) {
-        localStorage.setItem(
-          "user",
-          JSON.stringify(response.user)
-        );
+        localStorage.setItem("user", JSON.stringify(response.user));
       }
 
       // Store selected role if backend does not return it.
@@ -354,7 +375,6 @@ const handleGoogleSuccess = async (credentialResponse) => {
       });
 
       navigateByRole(response.user?.role?.toLowerCase() || role);
-
     } catch (error) {
       console.error("Login Error:", error);
 
@@ -362,12 +382,10 @@ const handleGoogleSuccess = async (credentialResponse) => {
         icon: "error",
         title: "Login Failed!",
         text:
-          error?.message ||
-          "Invalid username or password. Please try again.",
+          error?.message || "Invalid username or password. Please try again.",
         confirmButtonText: "Try Again",
         confirmButtonColor: "#d33",
       });
-
     } finally {
       setLoading(false);
     }
@@ -379,100 +397,66 @@ const handleGoogleSuccess = async (credentialResponse) => {
 
   return (
     <div className="login-page">
-
       <LanguageSwitcher />
 
       <div className="login-container">
-
         {/* BRAND */}
 
         <div className="brand-section">
-
-          <div className="brand-logo">
-            🚜
-          </div>
+          <div className="brand-logo">🚜</div>
 
           <h1>{t("app.name")}</h1>
 
           <p>{t("app.tagline")}</p>
-
         </div>
 
         {/* LOGIN CARD */}
 
         <div className="login-card">
-
           <div className="login-header">
-
             <h2>{t("auth.login")}</h2>
 
             <p>{t("app.tagline")}</p>
-
           </div>
 
           {/* ROLE SELECTION */}
 
           <div className="role-container">
-
             <button
               type="button"
-              className={`role-button ${
-                role === "farmer" ? "active" : ""
-              }`}
+              className={`role-button ${role === "farmer" ? "active" : ""}`}
               onClick={() => setRole("farmer")}
               disabled={loading || googleLoading || facebookLoading}
               aria-pressed={role === "farmer"}
             >
+              <span className="role-icon">👨‍🌾</span>
 
-              <span className="role-icon">
-                👨‍🌾
-              </span>
-
-              <span>
-                {t("auth.farmer")}
-              </span>
-
+              <span>{t("auth.farmer")}</span>
             </button>
 
             <button
               type="button"
-              className={`role-button ${
-                role === "owner" ? "active" : ""
-              }`}
+              className={`role-button ${role === "owner" ? "active" : ""}`}
               onClick={() => setRole("owner")}
               disabled={loading || googleLoading || facebookLoading}
               aria-pressed={role === "owner"}
             >
+              <span className="role-icon">🚜</span>
 
-              <span className="role-icon">
-                🚜
-              </span>
-
-              <span>
-                {t("auth.equipmentOwner")}
-              </span>
-
+              <span>{t("auth.equipmentOwner")}</span>
             </button>
-
           </div>
 
           {/* NORMAL LOGIN FORM */}
 
           <form onSubmit={handleLogin}>
-
             {/* MOBILE */}
 
             <div className="form-group">
-
-              <label htmlFor="mobile">
-                {t("auth.mobile")}
-              </label>
+              <label htmlFor="mobile">{t("auth.mobile")}</label>
 
               <div className="mobile-input">
-
-                <span className="country-code">
-                  +91
-                </span>
+                <span className="country-code">+91</span>
 
                 <input
                   id="mobile"
@@ -483,40 +467,29 @@ const handleGoogleSuccess = async (credentialResponse) => {
                   autoComplete="tel"
                   placeholder="9876543210"
                   onChange={(event) => {
-                    const value = event.target.value.replace(
-                      /\D/g,
-                      ""
-                    );
+                    const value = event.target.value.replace(/\D/g, "");
 
                     setMobile(value);
                   }}
                   required
                   disabled={loading}
                 />
-
               </div>
-
             </div>
 
             {/* PASSWORD */}
 
             <div className="form-group">
-
-              <label htmlFor="password">
-                {t("auth.password")}
-              </label>
+              <label htmlFor="password">{t("auth.password")}</label>
 
               <div className="password-input">
-
                 <input
                   id="password"
                   type={showPassword ? "text" : "password"}
                   value={password}
                   placeholder="••••••••"
                   autoComplete="current-password"
-                  onChange={(event) =>
-                    setPassword(event.target.value)
-                  }
+                  onChange={(event) => setPassword(event.target.value)}
                   required
                   disabled={loading}
                 />
@@ -524,28 +497,18 @@ const handleGoogleSuccess = async (credentialResponse) => {
                 <button
                   type="button"
                   className="password-toggle"
-                  onClick={() =>
-                    setShowPassword((previous) => !previous)
-                  }
-                  aria-label={
-                    showPassword ? "Hide password" : "Show password"
-                  }
+                  onClick={() => setShowPassword((previous) => !previous)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
                 >
                   {showPassword ? "🙈" : "👁️"}
                 </button>
-
               </div>
-
             </div>
 
             {/* FORGOT PASSWORD */}
 
             <div className="forgot-password">
-
-              <Link to="/forgot-password">
-                {t("auth.forgotPassword")}
-              </Link>
-
+              <Link to="/forgot-password">{t("auth.forgotPassword")}</Link>
             </div>
 
             {/* LOGIN BUTTON */}
@@ -555,54 +518,40 @@ const handleGoogleSuccess = async (credentialResponse) => {
               className="login-button"
               disabled={loading || googleLoading || facebookLoading}
             >
-
-              {loading
-                ? "Signing In..."
-                : t("auth.login")}
-
+              {loading ? "Signing In..." : t("auth.login")}
             </button>
 
             {/* SOCIAL LOGIN DIVIDER */}
 
             <div className="social-login-divider">
-
-              <span>
-                {t("auth.orContinueWith")}
-              </span>
-
+              <span>{t("auth.orContinueWith")}</span>
             </div>
 
             {/* CONTINUE WITH GOOGLE */}
 
-{/* CONTINUE WITH GOOGLE */}
+            {/* CONTINUE WITH GOOGLE */}
 
-<div className="google-login-wrapper">
+            <div className="google-login-wrapper">
+              <GoogleLogin
+                onSuccess={handleGoogleSuccess}
+                onError={() => {
+                  setGoogleLoading(false);
 
-  <GoogleLogin
-    onSuccess={handleGoogleSuccess}
-
-    onError={() => {
-      setGoogleLoading(false);
-
-      Swal.fire({
-        icon: "error",
-        title: "Google Login Failed",
-        text: "Unable to connect to Google. Please try again.",
-        confirmButtonColor: "#2e7d32",
-      });
-    }}
-
-    useOneTap={false}
-
-    theme="outline"
-    size="large"
-    text="continue_with"
-    shape="rectangular"
-    width="100%"
-  />
-
-</div>
-
+                  Swal.fire({
+                    icon: "error",
+                    title: "Google Login Failed",
+                    text: "Unable to connect to Google. Please try again.",
+                    confirmButtonColor: "#2e7d32",
+                  });
+                }}
+                useOneTap={false}
+                theme="outline"
+                size="large"
+                text="continue_with"
+                shape="rectangular"
+                width="100%"
+              />
+            </div>
 
             {/* CONTINUE WITH FACEBOOK */}
 
@@ -612,61 +561,39 @@ const handleGoogleSuccess = async (credentialResponse) => {
               onClick={() => handleSocialLogin("facebook")}
               disabled={loading || googleLoading || facebookLoading}
             >
-
-              <span className="facebook-icon">
-                f
-              </span>
+              <span className="facebook-icon">f</span>
 
               <span>
                 {facebookLoading
                   ? "Connecting to Facebook..."
                   : t("auth.continueWithFacebook")}
               </span>
-
             </button>
-
           </form>
 
           {/* REGISTER */}
 
           <div className="register-section">
-
-            <p>
-              {t("auth.dontHaveAccount")}
-            </p>
+            <p>{t("auth.dontHaveAccount")}</p>
 
             <div className="register-links">
-
-              <Link to="/register/farmer">
-                {t("auth.registerAsFarmer")}
-              </Link>
+              <Link to="/register/farmer">{t("auth.registerAsFarmer")}</Link>
 
               <span>|</span>
 
-              <Link to="/register/owner">
-                {t("auth.registerAsOwner")}
-              </Link>
-
+              <Link to="/register/owner">{t("auth.registerAsOwner")}</Link>
             </div>
-
           </div>
-
         </div>
 
         {/* FOOTER */}
 
         <div className="footer">
-
           © {new Date().getFullYear()} {t("app.name")}
-
           <span>•</span>
-
           {t("app.tagline")}
-
         </div>
-
       </div>
-
     </div>
   );
 };

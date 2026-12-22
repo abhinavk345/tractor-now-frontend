@@ -8,6 +8,7 @@ import com.sita.enterprises.TractorNow.exception.InvalidOtpException;
 import com.sita.enterprises.TractorNow.repository.PasswordResetChallengeRepository;
 import com.sita.enterprises.TractorNow.repository.UserRepository;
 import com.sita.enterprises.TractorNow.service.AuthService;
+import com.sita.enterprises.TractorNow.service.JwtService;
 import com.sita.enterprises.TractorNow.service.OtpDeliveryService;
 import com.sita.enterprises.TractorNow.service.OtpService;
 import lombok.RequiredArgsConstructor;
@@ -32,6 +33,7 @@ public class AuthServiceImpl implements AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final OtpService otpService;
+    private final JwtService jwtService;
 
     private final PasswordResetChallengeRepository challengeRepository;
 
@@ -171,21 +173,44 @@ public class AuthServiceImpl implements AuthService {
 
         // 7. Prepare response
         Map<String, Object> response = new HashMap<>();
+        response.put("success", true);
+        response.put("status", "SUCCESS");
+        String token = jwtService.generateAccessToken(user);
 
-        response.put("id", user.getId());
-        response.put("fullName", user.getFullName());
-        response.put("mobile", user.getMobile());
-        response.put("email", user.getEmail());
-        response.put("role", user.getRole());
-        response.put("mobileVerified", user.getMobileVerified());
-        response.put("emailVerified", user.getEmailVerified());
-
-        // 8. JWT token generation can be added here
-        // String token = jwtService.generateToken(user);
-        // response.put("token", token);
+        response.put("token", token);
+        response.put("user", Map.of(
+                "id", user.getId(),
+                "fullName", user.getFullName(),
+                "mobile", user.getMobile(),
+                "email", user.getEmail(),
+                "role", user.getRole().name()
+        ));
 
         response.put("message", "Login successful");
 
+        String username1 = request.getUsername().trim();
+
+        System.out.println("LOGIN USERNAME: " + username1);
+
+        Optional<User> userOptional =
+                userRepository.findByEmailOrMobile(username, username);
+
+        System.out.println("USER FOUND: " + userOptional.isPresent());
+
+        User user1 = userOptional.orElseThrow(() ->
+                new IllegalArgumentException(
+                        "Invalid email/mobile or password"
+                )
+        );
+
+        System.out.println("USER ACTIVE: " + user1.getActive());
+
+        boolean passwordMatches = passwordEncoder.matches(
+                request.getPassword(),
+                user1.getPassword()
+        );
+
+        System.out.println("PASSWORD MATCHES: " + passwordMatches);
         return response;
     }
 
