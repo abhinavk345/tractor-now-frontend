@@ -4,54 +4,77 @@ import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Login from "./auth/Login";
 import FarmerRegister from "./auth/FarmerRegister";
 import OwnerRegister from "./auth/OwnerRegister";
-import FarmerHome from "./pages/farmer/FarmerHome";
-import OwnerDashboard from "./pages/owner/OwnerDashboard";
-import ForgotPassword from "./pages/ForgotPassword";
-import GoogleCompleteProfile from "./auth/GoogleCompleteProfile.jsx";
+import GoogleCompleteProfile from "./auth/GoogleCompleteProfile";
 import VerifyGoogleEmail from "./auth/VerifyGoogleEmail";
 
-// Protect owner dashboard
-const OwnerProtectedRoute = ({ children }) => {
-  const token = localStorage.getItem("token");
+import ForgotPassword from "./pages/ForgotPassword";
 
-  let user = {};
+import FarmerHome from "./pages/farmer/FarmerHome";
+import FarmerBookings from "./pages/farmer/FarmerBookings";
+import Chat from "./pages/farmer/Chat";
+import Profile from "./pages/farmer/Profile";
 
+import OwnerDashboard from "./pages/owner/OwnerDashboard";
+
+// Get logged-in user safely
+const getUser = () => {
   try {
-    user = JSON.parse(localStorage.getItem("user") || "{}");
-  } catch (error) {
-    console.error("Invalid user data:", error);
+    return JSON.parse(localStorage.getItem("user") || "null");
+  } catch {
+    return null;
   }
+};
 
-  if (!token) {
+// Common protected route
+const ProtectedRoute = ({ children, allowedRoles = [] }) => {
+  const token = localStorage.getItem("token");
+  const user = getUser();
+
+  if (!token || !user) {
     return <Navigate to="/login" replace />;
   }
 
-  if (
-    user.role !== "EQUIPMENT_OWNER" &&
-    user.role !== "OWNER"
-  ) {
+  const role = String(user.role || "")
+    .trim()
+    .toUpperCase();
+
+  const normalizedRole =
+    role === "OWNER" || role === "EQUIPMENT_OWNER"
+      ? "EQUIPMENT_OWNER"
+      : role;
+
+  if (!allowedRoles.includes(normalizedRole)) {
     return <Navigate to="/login" replace />;
   }
 
   return children;
 };
 
+// 404 page
+function NotFound() {
+  return (
+    <div style={{ padding: 40, textAlign: "center" }}>
+      <h2>404 - Page Not Found</h2>
+      <p>The requested page does not exist.</p>
+
+      <a href="/farmer/home">Go Home</a>
+    </div>
+  );
+}
+
 function App() {
   return (
     <BrowserRouter>
       <Routes>
 
-        {/* Default route */}
+        {/* ================= PUBLIC ROUTES ================= */}
+
         <Route
           path="/"
           element={<Navigate to="/login" replace />}
         />
 
-        {/* Authentication */}
-        <Route
-          path="/login"
-          element={<Login />}
-        />
+        <Route path="/login" element={<Login />} />
 
         <Route
           path="/register/farmer"
@@ -68,23 +91,8 @@ function App() {
           element={<ForgotPassword />}
         />
 
-        {/* Farmer Dashboard */}
-        <Route
-          path="/farmer/home"
-          element={<FarmerHome />}
-        />
+        {/* ================= GOOGLE AUTHENTICATION ================= */}
 
-        {/* Owner Dashboard */}
-        <Route
-          path="/owner/dashboard"
-          element={
-            <OwnerProtectedRoute>
-              <OwnerDashboard />
-            </OwnerProtectedRoute>
-          }
-        />
-
-        {/* Google Authentication */}
         <Route
           path="/google/complete-profile"
           element={<GoogleCompleteProfile />}
@@ -95,10 +103,68 @@ function App() {
           element={<VerifyGoogleEmail />}
         />
 
-        {/* Unknown routes */}
+        {/* ================= FARMER PROTECTED ROUTES ================= */}
+
+        <Route
+          path="/farmer/home"
+          element={
+            <ProtectedRoute allowedRoles={["FARMER"]}>
+              <FarmerHome />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/bookings"
+          element={
+            <ProtectedRoute allowedRoles={["FARMER"]}>
+              <FarmerBookings />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/chat"
+          element={
+            <ProtectedRoute allowedRoles={["FARMER"]}>
+              <Chat />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/farmer/profile"
+          element={
+            <ProtectedRoute allowedRoles={["FARMER"]}>
+              <Profile />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* Optional profile alias */}
+        <Route
+          path="/profile"
+          element={
+            <Navigate to="/farmer/profile" replace />
+          }
+        />
+
+        {/* ================= OWNER PROTECTED ROUTES ================= */}
+
+        <Route
+          path="/owner/dashboard"
+          element={
+            <ProtectedRoute allowedRoles={["EQUIPMENT_OWNER"]}>
+              <OwnerDashboard />
+            </ProtectedRoute>
+          }
+        />
+
+        {/* ================= UNKNOWN ROUTES ================= */}
+
         <Route
           path="*"
-          element={<Navigate to="/login" replace />}
+          element={<NotFound />}
         />
 
       </Routes>

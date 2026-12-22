@@ -1,0 +1,59 @@
+package com.sita.enterprises.TractorNow.controller;
+
+import com.sita.enterprises.TractorNow.dto.UserProfileUpdateRequest;
+import com.sita.enterprises.TractorNow.service.UserProfileService;
+
+import jakarta.validation.Valid;
+
+import lombok.RequiredArgsConstructor;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.HashMap;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/users")
+@RequiredArgsConstructor
+@CrossOrigin(
+    origins = "http://localhost:5173",
+    allowCredentials = "true"
+)
+public class UserProfileController {
+
+    private final UserProfileService userProfileService;
+
+    @GetMapping("/{userId}/profile")
+    public ResponseEntity<?> getProfile(
+            @PathVariable Long userId) {
+
+        Map<String, Object> response = new HashMap<>();
+
+        response.put("success", true);
+        response.put("message", "Profile fetched successfully");
+        response.put(
+            "data",
+            userProfileService.getProfile(userId)
+        );
+
+        return ResponseEntity.ok(response);
+    }
+
+    @PutMapping("/{userId}/profile")
+    public ResponseEntity<?> updateProfile(
+            @PathVariable Long userId,
+            @Valid @RequestBody UserProfileUpdateRequest request) {
+
+        Map<String, Object> response = new HashMap<>();
+
+        response.put("success", true);
+        response.put("message", "Profile updated successfully");
+        response.put(
+            "data",
+            userProfileService.updateProfile(userId, request)
+        );
+
+        return ResponseEntity.ok(response);
+    }
+}

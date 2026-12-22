@@ -1,3 +1,4 @@
+
 package com.sita.enterprises.TractorNow.service.impl;
 
 import com.sita.enterprises.TractorNow.entity.Conversation;
@@ -9,7 +10,9 @@ import com.sita.enterprises.TractorNow.repository.ConversationRepository;
 import com.sita.enterprises.TractorNow.repository.MessageRepository;
 import com.sita.enterprises.TractorNow.repository.UserRepository;
 import com.sita.enterprises.TractorNow.service.ChatService;
+
 import lombok.RequiredArgsConstructor;
+
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,16 +23,17 @@ import java.util.Map;
 @Service
 @RequiredArgsConstructor
 @Transactional
-public class ChatServiceImpl
-        implements ChatService {
+public class ChatServiceImpl implements ChatService {
 
-    private final ConversationRepository
-            conversationRepository;
+    private final ConversationRepository conversationRepository;
 
-    private final MessageRepository
-            messageRepository;
+    private final MessageRepository messageRepository;
 
     private final UserRepository userRepository;
+
+    // ==========================================
+    // CREATE OR GET EXISTING CONVERSATION
+    // ==========================================
 
     @Override
     public Object createConversation(
@@ -37,81 +41,100 @@ public class ChatServiceImpl
             Long ownerId
     ) {
 
-        User farmer =
-                findUser(farmerId);
+        validateId(farmerId, "Farmer ID");
+        validateId(ownerId, "Owner ID");
 
-        User owner =
-                findUser(ownerId);
+        User farmer = findUser(farmerId);
+        User owner = findUser(ownerId);
 
-        if (farmer.getRole()
-                != UserRole.FARMER) {
-
-            throw new RuntimeException(
+        if (farmer.getRole() != UserRole.FARMER) {
+            throw new IllegalArgumentException(
                     "Invalid farmer"
             );
         }
 
-        if (owner.getRole()
-                != UserRole.EQUIPMENT_OWNER) {
-
-            throw new RuntimeException(
+        if (owner.getRole() != UserRole.EQUIPMENT_OWNER) {
+            throw new IllegalArgumentException(
                     "Invalid equipment owner"
             );
         }
 
-        Conversation conversation =
-                Conversation.builder()
-                        .farmer(farmer)
-                        .owner(owner)
-                        .createdAt(
-                                LocalDateTime.now()
-                        )
-                        .updatedAt(
-                                LocalDateTime.now()
-                        )
-                        .build();
-
-        return toConversationResponse(
-                conversationRepository.save(
-                        conversation
-                )
-        );
+        // Return existing conversation if available
+        return conversationRepository
+                .findByFarmerIdAndOwnerId(farmerId, ownerId)
+                .map(this::toConversationResponse)
+                .orElseGet(() ->
+                        createNewConversation(farmer, owner)
+                );
     }
+
+    private Map<String, Object> createNewConversation(
+            User farmer,
+            User owner
+    ) {
+
+        LocalDateTime now = LocalDateTime.now();
+
+        Conversation conversation = Conversation.builder()
+                .farmer(farmer)
+                .owner(owner)
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
+
+        Conversation savedConversation =
+                conversationRepository.save(conversation);
+
+        return toConversationResponse(savedConversation);
+    }
+
+    // ==========================================
+    // GET ALL USER CONVERSATIONS
+    // ==========================================
 
     @Override
     @Transactional(readOnly = true)
-    public Object getConversations(
-            Long userId
-    ) {
+    public Object getConversations(Long userId) {
+
+        validateId(userId, "User ID");
+
+        findUser(userId);
 
         return conversationRepository
-                .findByFarmerIdOrOwnerId(
-                        userId,
-                        userId
-                )
+                .findByFarmerIdOrOwnerId(userId, userId)
                 .stream()
-                .map(
-                        this::toConversationResponse
-                )
+                .map(this::toConversationResponse)
                 .toList();
     }
 
+    // ==========================================
+    // GET CONVERSATION MESSAGES
+    // ==========================================
+
     @Override
     @Transactional(readOnly = true)
-    public Object getMessages(
-            Long conversationId
-    ) {
+    public Object getMessages(Long conversationId) {
+
+        validateId(conversationId, "Conversation ID");
+
+        if (!conversationRepository.existsById(conversationId)) {
+            throw new IllegalArgumentException(
+                    "Conversation not found"
+            );
+        }
 
         return messageRepository
                 .findByConversationIdOrderByCreatedAtAsc(
                         conversationId
                 )
                 .stream()
-                .map(
-                        this::toMessageResponse
-                )
+                .map(this::toMessageResponse)
                 .toList();
     }
+
+    // ==========================================
+    // SEND MESSAGE
+    // ==========================================
 
     @Override
     public Object sendMessage(
@@ -120,111 +143,133 @@ public class ChatServiceImpl
             String message
     ) {
 
-        Conversation conversation =
-                conversationRepository
-                        .findById(
-                                conversationId
-                        )
-                        .orElseThrow(() ->
-                                new RuntimeException(
-                                        "Conversation not found"
-                                )
-                        );
+        validateId(conversationId, "Conversation ID");
+        validateId(senderId, "Sender ID");
 
-        User sender =
-                findUser(senderId);
-
-        if (!conversation.getFarmer()
-                .getId()
-                .equals(senderId)
-                &&
-                !conversation.getOwner()
-                        .getId()
-                        .equals(senderId)) {
-
-            throw new RuntimeException(
-                    "User is not part of this conversation"
-            );
-        }
-
-        if (message == null
-                || message.isBlank()) {
-
-            throw new RuntimeException(
+        if (message == null || message.isBlank()) {
+            throw new IllegalArgumentException(
                     "Message cannot be empty"
             );
         }
 
-        Message newMessage =
-                Message.builder()
-                        .conversation(conversation)
-                        .sender(sender)
-                        .message(message.trim())
-                        .status(
-                                MessageStatus.SENT
-                        )
-                        .createdAt(
-                                LocalDateTime.now()
-                        )
-                        .build();
+        String trimmedMessage = message.trim();
 
-        conversation.setUpdatedAt(
-                LocalDateTime.now()
-        );
+        if (trimmedMessage.length() > 2000) {
+            throw new IllegalArgumentException(
+                    "Message cannot exceed 2000 characters"
+            );
+        }
 
-        conversationRepository.save(
-                conversation
-        );
+        Conversation conversation =
+                conversationRepository
+                        .findById(conversationId)
+                        .orElseThrow(() ->
+                                new IllegalArgumentException(
+                                        "Conversation not found"
+                                )
+                        );
 
-        return toMessageResponse(
-                messageRepository.save(
-                        newMessage
-                )
-        );
+        User sender = findUser(senderId);
+
+        // Only conversation participants can send messages
+        boolean isFarmer =
+                conversation.getFarmer()
+                        .getId()
+                        .equals(senderId);
+
+        boolean isOwner =
+                conversation.getOwner()
+                        .getId()
+                        .equals(senderId);
+
+        if (!isFarmer && !isOwner) {
+            throw new IllegalArgumentException(
+                    "User is not part of this conversation"
+            );
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        Message newMessage = Message.builder()
+                .conversation(conversation)
+                .sender(sender)
+                .message(trimmedMessage)
+                .status(MessageStatus.SENT)
+                .createdAt(now)
+                .build();
+
+        conversation.setUpdatedAt(now);
+
+        conversationRepository.save(conversation);
+
+        Message savedMessage =
+                messageRepository.save(newMessage);
+
+        return toMessageResponse(savedMessage);
     }
 
+    // ==========================================
+    // MARK MESSAGE AS READ
+    // ==========================================
+
     @Override
-    public Object markMessageRead(
-            Long messageId
-    ) {
+    public Object markMessageRead(Long messageId) {
+
+        validateId(messageId, "Message ID");
 
         Message message =
                 messageRepository
                         .findById(messageId)
                         .orElseThrow(() ->
-                                new RuntimeException(
+                                new IllegalArgumentException(
                                         "Message not found"
                                 )
                         );
 
-        message.setStatus(
-                MessageStatus.READ
-        );
+        message.setStatus(MessageStatus.READ);
 
-        return toMessageResponse(
-                messageRepository.save(
-                        message
-                )
-        );
+        Message updatedMessage =
+                messageRepository.save(message);
+
+        return toMessageResponse(updatedMessage);
     }
+
+    // ==========================================
+    // FIND USER
+    // ==========================================
 
     private User findUser(Long id) {
 
         return userRepository.findById(id)
                 .orElseThrow(() ->
-                        new RuntimeException(
-                                "User not found"
+                        new IllegalArgumentException(
+                                "User not found with ID: " + id
                         )
                 );
     }
 
-    private Map<String, Object>
-    toConversationResponse(
+    // ==========================================
+    // VALIDATE IDS
+    // ==========================================
+
+    private void validateId(Long id, String fieldName) {
+
+        if (id == null || id <= 0) {
+            throw new IllegalArgumentException(
+                    fieldName + " must be a valid positive number"
+            );
+        }
+    }
+
+    // ==========================================
+    // CONVERSATION RESPONSE
+    // ==========================================
+
+    private Map<String, Object> toConversationResponse(
             Conversation conversation
     ) {
 
-        Map<String, Object> response =
-                new HashMap<>();
+        Map<String, Object> response = new HashMap<>();
 
         response.put(
                 "id",
@@ -238,8 +283,7 @@ public class ChatServiceImpl
 
         response.put(
                 "farmerName",
-                conversation.getFarmer()
-                        .getFullName()
+                conversation.getFarmer().getFullName()
         );
 
         response.put(
@@ -249,8 +293,7 @@ public class ChatServiceImpl
 
         response.put(
                 "ownerName",
-                conversation.getOwner()
-                        .getFullName()
+                conversation.getOwner().getFullName()
         );
 
         response.put(
@@ -261,13 +304,15 @@ public class ChatServiceImpl
         return response;
     }
 
-    private Map<String, Object>
-    toMessageResponse(
+    // ==========================================
+    // MESSAGE RESPONSE
+    // ==========================================
+
+    private Map<String, Object> toMessageResponse(
             Message message
     ) {
 
-        Map<String, Object> response =
-                new HashMap<>();
+        Map<String, Object> response = new HashMap<>();
 
         response.put(
                 "id",
@@ -276,8 +321,7 @@ public class ChatServiceImpl
 
         response.put(
                 "conversationId",
-                message.getConversation()
-                        .getId()
+                message.getConversation().getId()
         );
 
         response.put(
@@ -287,8 +331,7 @@ public class ChatServiceImpl
 
         response.put(
                 "senderName",
-                message.getSender()
-                        .getFullName()
+                message.getSender().getFullName()
         );
 
         response.put(

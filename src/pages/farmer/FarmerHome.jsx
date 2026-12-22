@@ -1,10 +1,10 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import "./FarmerHome.css";
 import { useLanguage } from "../../context/LanguageContext";
 import { getEquipmentCategories } from "../../services/AuthService";
-
+import Footer from "../pages/Footer.jsx";
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api";
 
@@ -16,6 +16,73 @@ const getCategoryImageUrl = (imageUrl) => {
   return `${API_ORIGIN}${imageUrl.startsWith("/") ? "" : "/"}${imageUrl}`;
 };
 
+const nearbyEquipment = [
+  {
+    id: 1,
+    name: "Mahindra 575 DI",
+    type: "Tractor",
+    translationKey: "equipment.tractor",
+    icon: "🚜",
+    village: "Rampur",
+    district: "Patna",
+    distance: 2.5,
+    price: 900,
+    rating: 4.7,
+    reviews: 28,
+    available: true,
+    operatorAvailable: true,
+    owner: "Rajesh Kumar",
+  },
+  {
+    id: 2,
+    name: "John Deere Rotavator",
+    type: "Rotavator",
+    translationKey: "equipment.rotavator",
+    icon: "🌾",
+    village: "Rampur",
+    district: "Patna",
+    distance: 4.2,
+    price: 700,
+    rating: 4.6,
+    reviews: 18,
+    available: true,
+    operatorAvailable: true,
+    owner: "Suresh Yadav",
+  },
+  {
+    id: 3,
+    name: "Farm Trolley",
+    type: "Trolley",
+    translationKey: "equipment.trolley",
+    icon: "🚚",
+    village: "Lakshmipur",
+    district: "Patna",
+    distance: 5.8,
+    price: 600,
+    rating: 4.5,
+    reviews: 12,
+    available: true,
+    operatorAvailable: false,
+    owner: "Manoj Kumar",
+  },
+  {
+    id: 4,
+    name: "Agricultural Sprayer",
+    type: "Sprayer",
+    translationKey: "equipment.sprayer",
+    icon: "💦",
+    village: "Bishunpur",
+    district: "Patna",
+    distance: 7.1,
+    price: 450,
+    rating: 4.4,
+    reviews: 9,
+    available: false,
+    operatorAvailable: false,
+    owner: "Amit Singh",
+  },
+];
+
 const FarmerHome = () => {
   const { t } = useLanguage();
   const navigate = useNavigate();
@@ -24,13 +91,11 @@ const FarmerHome = () => {
     localStorage.getItem("farmerLocation") || "null",
   );
 
-  const [nearbyEquipment, setNearbyEquipment] = useState([]);
-  const [equipmentLoading, setEquipmentLoading] = useState(true);
-  const [equipmentError, setEquipmentError] = useState("");
-  const [equipmentImageErrors, setEquipmentImageErrors] = useState({});
-
   const [location, setLocation] = useState(savedLocation);
   const [locationLoading, setLocationLoading] = useState(false);
+  const [searchText, setSearchText] = useState("");
+  const [showSuggestions, setShowSuggestions] = useState(false);
+  const searchInputRef = useRef(null);
 
   const [equipmentCategories, setEquipmentCategories] = useState([]);
 
@@ -38,62 +103,38 @@ const FarmerHome = () => {
 
   const [categoriesError, setCategoriesError] = useState("");
 
-  useEffect(() => {
-    let isMounted = true;
+  const focusHomeSearch = () => {
+    setShowSuggestions(true);
+    requestAnimationFrame(() => {
+      searchInputRef.current?.focus();
+      searchInputRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    });
+  };
 
-    const fetchNearbyEquipment = async () => {
-      try {
-        setEquipmentLoading(true);
-        setEquipmentError("");
+  const handleCategoryClick = (categoryName) => {
+    setSearchText(categoryName || "");
+    focusHomeSearch();
+  };
 
-        let response;
+  const searchSuggestions = nearbyEquipment.filter((item) => {
+    const query = searchText.trim().toLowerCase();
 
-        if (location?.latitude && location?.longitude) {
-          response = await axios.get(`${API_BASE_URL}/equipment/nearby`, {
-            params: {
-              latitude: location.latitude,
-              longitude: location.longitude,
-              radius: 50,
-            },
-            withCredentials: true,
-          });
-        } else {
-          response = await axios.get(`${API_BASE_URL}/equipment`, {
-            withCredentials: true,
-          });
-        }
+    if (!query) return false;
 
-        const data = response.data;
-
-        if (!Array.isArray(data)) {
-          throw new Error("Invalid equipment response from server.");
-        }
-
-        if (isMounted) {
-          setNearbyEquipment(data);
-          setEquipmentImageErrors({});
-        }
-      } catch (error) {
-        console.error("Equipment loading error:", error);
-
-        if (isMounted) {
-          setEquipmentError(
-            error.response?.data?.message || "Unable to load equipment.",
-          );
-        }
-      } finally {
-        if (isMounted) {
-          setEquipmentLoading(false);
-        }
-      }
-    };
-
-    fetchNearbyEquipment();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [location?.latitude, location?.longitude]);
+    return (
+      item.name?.toLowerCase().includes(query) ||
+      item.type?.toLowerCase().includes(query) ||
+      item.type
+        ?.toLowerCase()
+        .replace(/s$/, "")
+        .includes(query.replace(/s$/, "")) ||
+      item.village?.toLowerCase().includes(query) ||
+      item.district?.toLowerCase().includes(query)
+    );
+  });
 
   useEffect(() => {
     let isMounted = true;
@@ -351,20 +392,87 @@ const FarmerHome = () => {
           <p>{t("home.welcome")}</p>
         </section>
 
-        {/* ================= SEARCH ================= */}
+        {/* ================= LIVE EQUIPMENT SEARCH ================= */}
 
         <section className="search-section">
-          <button
-            type="button"
-            className="search-box"
-            onClick={() => navigate("/equipment/search")}
-          >
-            <span className="search-icon">🔍</span>
+          <div className="live-search-container">
+            <div className="search-box">
+              <span className="search-icon">🔍</span>
 
-            <span className="search-placeholder">
-              {t("home.searchPlaceholder")}
-            </span>
-          </button>
+              <input
+                ref={searchInputRef}
+                type="text"
+                className="equipment-search-input"
+                value={searchText}
+                placeholder={t("home.searchPlaceholder")}
+                onChange={(e) => {
+                  setSearchText(e.target.value);
+                  setShowSuggestions(true);
+                }}
+                onFocus={() => setShowSuggestions(true)}
+                onBlur={() => {
+                  // Allow suggestion click before closing
+                  setTimeout(() => setShowSuggestions(false), 150);
+                }}
+                autoComplete="off"
+              />
+
+              {searchText && (
+                <button
+                  type="button"
+                  className="search-clear"
+                  onClick={() => {
+                    setSearchText("");
+                    setShowSuggestions(false);
+                  }}
+                >
+                  ×
+                </button>
+              )}
+            </div>
+
+            {showSuggestions && searchText.trim() && (
+              <div className="search-suggestions">
+                {searchSuggestions.length > 0 ? (
+                  searchSuggestions.slice(0, 8).map((item) => (
+                    <button
+                      type="button"
+                      key={item.id}
+                      className="search-suggestion-item"
+                      onMouseDown={() => {
+                        setShowSuggestions(false);
+                        setSearchText(item.name || "");
+                        navigate(`/equipment/${item.id}`, {
+                          state: { equipment: item },
+                        });
+                      }}
+                    >
+                      <span className="suggestion-icon">🚜</span>
+
+                      <span className="suggestion-details">
+                        <strong>{item.name}</strong>
+
+                        <small>
+                          {item.type || "Equipment"} ·{" "}
+                          {item.village ||
+                            item.district ||
+                            "Location unavailable"}
+                        </small>
+                      </span>
+
+                      <span className="suggestion-price">
+                        {item.pricePerHour != null
+                          ? `₹${item.pricePerHour}/hr`
+                          : ""}
+                      </span>
+                    </button>
+                  ))
+                ) : (
+                  <div className="no-search-results">No equipment found.</div>
+                )}
+              </div>
+            )}
+          </div>
         </section>
 
         {/* ================= CATEGORIES ================= */}
@@ -378,9 +486,12 @@ const FarmerHome = () => {
             <button
               type="button"
               className="text-button"
-              onClick={() => navigate("/equipment/search")}
+              onClick={() => {
+                setSearchText("");
+                focusHomeSearch();
+              }}
             >
-              {t("common.view")}
+              View
             </button>
           </div>
 
@@ -410,13 +521,7 @@ const FarmerHome = () => {
                   key={category.id}
                   type="button"
                   className="category-card"
-                  onClick={() =>
-                    navigate(
-                      `/equipment/search?category=${encodeURIComponent(
-                        category.name,
-                      )}`,
-                    )
-                  }
+                  onClick={() => handleCategoryClick(category.name)}
                 >
                   {category.imageUrl ? (
                     <img
@@ -461,174 +566,96 @@ const FarmerHome = () => {
             <button
               type="button"
               className="text-button"
-              onClick={() => navigate("/equipment/search")}
+              onClick={focusHomeSearch}
             >
               {t("common.view")}
             </button>
           </div>
 
           <div className="equipment-grid">
-            {equipmentLoading ? (
-              <p>Loading nearby equipment...</p>
-            ) : equipmentError ? (
-              <div className="equipment-error">
-                <p>{equipmentError}</p>
+            {nearbyEquipment.map((equipment) => (
+              <article key={equipment.id} className="equipment-card">
+                {/* Image */}
 
-                <button
-                  type="button"
-                  className="text-button"
-                  onClick={() => {
-                    setEquipmentError("");
-                    setEquipmentLoading(true);
+                <div className="equipment-image">
+                  <span className="equipment-main-icon">{equipment.icon}</span>
 
-                    const params =
-                      location?.latitude && location?.longitude
-                        ? {
-                            latitude: location.latitude,
-                            longitude: location.longitude,
-                            radius: 50,
-                          }
-                        : null;
-
-                    const request = params
-                      ? axios.get(`${API_BASE_URL}/equipment/nearby`, {
-                          params,
-                          withCredentials: true,
-                        })
-                      : axios.get(`${API_BASE_URL}/equipment`, {
-                          withCredentials: true,
-                        });
-
-                    request
-                      .then((response) => {
-                        setNearbyEquipment(
-                          Array.isArray(response.data) ? response.data : [],
-                        );
-                        setEquipmentImageErrors({});
-                      })
-                      .catch((error) => {
-                        console.error(error);
-                        setEquipmentError("Unable to load equipment.");
-                      })
-                      .finally(() => setEquipmentLoading(false));
-                  }}
-                >
-                  Retry
-                </button>
-              </div>
-            ) : nearbyEquipment.length === 0 ? (
-              <p>No equipment available near you.</p>
-            ) : (
-              nearbyEquipment.map((equipment) => (
-                <article key={equipment.id} className="equipment-card">
-                  {/* Equipment image from database */}
-
-                  <div className="equipment-image">
-                    {equipment.imageUrl &&
-                    !equipmentImageErrors[equipment.id] ? (
-                      <img
-                        src={getCategoryImageUrl(equipment.imageUrl)}
-                        alt={equipment.name || "Equipment"}
-                        className="equipment-photo"
-                        loading="lazy"
-                        onError={() => {
-                          setEquipmentImageErrors((previous) => ({
-                            ...previous,
-                            [equipment.id]: true,
-                          }));
-                        }}
-                      />
-                    ) : (
-                      <div className="equipment-image-missing">
-                        Image unavailable
-                      </div>
-                    )}
-
-                    <div className="availability-badge">
-                      <span
-                        className={
-                          equipment.available
-                            ? "status-dot online"
-                            : "status-dot offline"
-                        }
-                      />
-
-                      {equipment.available
-                        ? t("equipment.availableNow")
-                        : t("equipment.currentlyBooked")}
-                    </div>
-
-                    {equipment.distance != null && (
-                      <div className="distance-badge">
-                        📍 {Number(equipment.distance).toFixed(1)}{" "}
-                        {t("location.kilometer")}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Equipment details from database */}
-
-                  <div className="equipment-details">
-                    <div className="equipment-type">
-                      {t(
-                        `equipment.${String(
-                          equipment.type || "",
-                        ).toLowerCase()}`,
-                      ) || equipment.type}
-                    </div>
-
-                    <h4>{equipment.name}</h4>
-
-                    <div className="equipment-location">
-                      📍{" "}
-                      {[equipment.village, equipment.district]
-                        .filter(Boolean)
-                        .join(", ") || "Location unavailable"}
-                    </div>
-
-                    <div className="equipment-owner">
-                      {t("equipment.owner")}:{" "}
-                      {equipment.ownerName || "Not provided"}
-                    </div>
-
-                    <div className="equipment-footer">
-                      <div className="equipment-price">
-                        <strong>
-                          {equipment.pricePerHour != null
-                            ? `₹${equipment.pricePerHour}`
-                            : "Price unavailable"}
-                        </strong>
-
-                        {equipment.pricePerHour != null && (
-                          <span>{t("equipment.pricePerHour")}</span>
-                        )}
-                      </div>
-
-                      {equipment.operatorAvailable && (
-                        <span className="operator-badge">
-                          👨‍🔧 {t("equipment.operatorAvailable")}
-                        </span>
-                      )}
-                    </div>
-
-                    <button
-                      type="button"
-                      className="primary-button full-width"
-                      disabled={!equipment.available}
-                      onClick={() =>
-                        navigate(`/equipment/${equipment.id}`, {
-                          state: { equipment },
-                        })
+                  <div className="availability-badge">
+                    <span
+                      className={
+                        equipment.available
+                          ? "status-dot online"
+                          : "status-dot offline"
                       }
-                    >
-                      {equipment.available
-                        ? t("common.viewBook")
-                        : t("equipment.currentlyBooked")}
-                    </button>
+                    />
+                    {equipment.available
+                      ? t("equipment.availableNow")
+                      : t("equipment.currentlyBooked")}
                   </div>
-                </article>
-              ))
-            )}
+
+                  <div className="distance-badge">
+                    📍 {equipment.distance} {t("location.kilometer")}
+                  </div>
+                </div>
+
+                {/* Details */}
+
+                <div className="equipment-details">
+                  <div className="equipment-type">
+                    {t(equipment.translationKey)}
+                  </div>
+
+                  <h4>{equipment.name}</h4>
+
+                  <div className="equipment-location">
+                    📍 {equipment.village}, {equipment.district}
+                  </div>
+
+                  <div className="equipment-rating">
+                    <span>⭐ {equipment.rating}</span>
+
+                    <span>
+                      ({equipment.reviews} {t("equipment.reviews")})
+                    </span>
+                  </div>
+
+                  <div className="equipment-owner">
+                    {t("equipment.owner")}: {equipment.owner}
+                  </div>
+
+                  <div className="equipment-footer">
+                    <div className="equipment-price">
+                      <strong>₹{equipment.price}</strong>
+
+                      <span>{t("equipment.pricePerHour")}</span>
+                    </div>
+
+                    {equipment.operatorAvailable && (
+                      <span className="operator-badge">
+                        👨‍🔧 {t("equipment.operatorAvailable")}
+                      </span>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    className="primary-button full-width"
+                    disabled={!equipment.available}
+                    onClick={() =>
+                      navigate(`/equipment/${equipment.id}`, {
+                        state: {
+                          equipment,
+                        },
+                      })
+                    }
+                  >
+                    {equipment.available
+                      ? t("common.viewBook")
+                      : t("equipment.currentlyBooked")}
+                  </button>
+                </div>
+              </article>
+            ))}
           </div>
         </section>
 
@@ -673,57 +700,11 @@ const FarmerHome = () => {
 
       {/* ================= BOTTOM NAVIGATION ================= */}
 
-      <nav className="bottom-navigation">
-        <button
-          type="button"
-          className="bottom-nav-item active"
-          onClick={() => navigate("/farmer/home")}
-        >
-          <span>🏠</span>
-
-          <small>{t("navigation.home")}</small>
-        </button>
-
-        <button
-          type="button"
-          className="bottom-nav-item"
-          onClick={() => navigate("/equipment/search")}
-        >
-          <span>🔍</span>
-
-          <small>{t("navigation.search")}</small>
-        </button>
-
-        <button
-          type="button"
-          className="bottom-nav-item"
-          onClick={() => navigate("/bookings")}
-        >
-          <span>📅</span>
-
-          <small>{t("navigation.bookings")}</small>
-        </button>
-
-        <button
-          type="button"
-          className="bottom-nav-item"
-          onClick={() => navigate("/chat")}
-        >
-          <span>💬</span>
-
-          <small>{t("navigation.chat")}</small>
-        </button>
-
-        <button
-          type="button"
-          className="bottom-nav-item"
-          onClick={() => navigate("/farmer/profile")}
-        >
-          <span>👤</span>
-
-          <small>{t("navigation.profile")}</small>
-        </button>
-      </nav>
+      <Footer
+        t={t}
+        setSearchText={setSearchText}
+        focusHomeSearch={focusHomeSearch}
+      />
     </div>
   );
 };

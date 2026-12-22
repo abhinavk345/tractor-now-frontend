@@ -219,3 +219,106 @@
   font-size: 14px;
   text-align: center;
 }
+
+
+/* Live equipment search */
+
+.live-search-container {
+  position: relative;
+  width: 100%;
+  max-width: 700px;
+  z-index: 20;
+}
+
+.live-search-container .search-box {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid #dce3dc;
+  border-radius: 12px;
+  padding: 0 15px;
+  min-height: 54px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+}
+
+.live-search-container .search-box:focus-within {
+  border-color: #278443;
+  box-shadow: 0 0 0 3px rgba(39, 132, 67, 0.12);
+}
+
+.live-search-container .search-box input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: transparent;
+  padding: 12px;
+  font-size: 15px;
+}
+
+.search-suggestions {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 0;
+  right: 0;
+  max-height: 350px;
+  overflow-y: auto;
+  background: #ffffff;
+  border: 1px solid #e1e7e1;
+  border-radius: 12px;
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.12);
+  z-index: 100;
+}
+
+.search-suggestion-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 13px 15px;
+  border: none;
+  border-bottom: 1px solid #eeeeee;
+  background: #ffffff;
+  text-align: left;
+  cursor: pointer;
+}
+
+.search-suggestion-item:hover {
+  background: #f2f8f3;
+}
+
+.suggestion-icon {
+  font-size: 23px;
+}
+
+.suggestion-details {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.suggestion-details strong {
+  color: #26352a;
+  font-size: 14px;
+}
+
+.suggestion-details small {
+  color: #777777;
+  font-size: 12px;
+}
+
+.suggestion-price {
+  color: #278443;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.no-search-results {
+  padding: 20px;
+  text-align: center;
+  color: #777777;
+  font-size: 14px;
+}
+

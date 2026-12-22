@@ -268,128 +268,225 @@ const navigateByRole = (userRole) => {
   // NORMAL MOBILE/PASSWORD LOGIN
   // =========================================
 
-  const handleLogin = async (event) => {
-    event.preventDefault();
+  // const handleLogin = async (event) => {
+  //   event.preventDefault();
 
-    if (!/^[6-9]\d{9}$/.test(mobile)) {
-      await Swal.fire({
-        icon: "warning",
-        title: "Invalid Mobile Number",
-        text: "Please enter a valid 10-digit mobile number.",
-        confirmButtonColor: "#2e7d32",
-      });
+  //   if (!/^[6-9]\d{9}$/.test(mobile)) {
+  //     await Swal.fire({
+  //       icon: "warning",
+  //       title: "Invalid Mobile Number",
+  //       text: "Please enter a valid 10-digit mobile number.",
+  //       confirmButtonColor: "#2e7d32",
+  //     });
 
-      return;
-    }
+  //     return;
+  //   }
 
-    if (!password.trim()) {
-      await Swal.fire({
-        icon: "warning",
-        title: "Password Required",
-        text: "Please enter your password.",
-        confirmButtonColor: "#2e7d32",
-      });
+  //   if (!password.trim()) {
+  //     await Swal.fire({
+  //       icon: "warning",
+  //       title: "Password Required",
+  //       text: "Please enter your password.",
+  //       confirmButtonColor: "#2e7d32",
+  //     });
 
-      return;
-    }
+  //     return;
+  //   }
 
-    try {
-      setLoading(true);
+  //   try {
+  //     setLoading(true);
 
-      // IMPORTANT:
-      // Keep this payload aligned with your Spring Boot
-      // /api/auth/login request DTO.
-      const loginData = {
-        login: mobile,
-        username: mobile,
-        mobile: mobile,
-        password: password,
-      };
+  //     // IMPORTANT:
+  //     // Keep this payload aligned with your Spring Boot
+  //     // /api/auth/login request DTO.
+  //     const loginData = {
+  //       login: mobile,
+  //       username: mobile,
+  //       mobile: mobile,
+  //       password: password,
+  //     };
 
-      console.log("Login request:", {
-        ...loginData,
-        password: "[HIDDEN]",
-      });
+  //     console.log("Login request:", {
+  //       ...loginData,
+  //       password: "[HIDDEN]",
+  //     });
 
-      const response = await loginUser(loginData);
+  //     const response = await loginUser(loginData);
 
       
-      const token = response.token || response.accessToken;
-      const loggedInUser = response.user || response;
+  //     const token = response.token || response.accessToken;
+  //     const loggedInUser = response.user || response;
 
-      if (!token) {
-        throw new Error("Authentication token is missing.");
-      }
+  //     if (!token) {
+  //       throw new Error("Authentication token is missing.");
+  //     }
 
-      const userRole = loggedInUser.role;
-          if (!userRole) {
-      throw new Error("User role is missing from login response.");
-    }
+  //     const userRole = loggedInUser.role;
+  //         if (!userRole) {
+  //     throw new Error("User role is missing from login response.");
+  //   }
 
-      localStorage.setItem("token", token);
-      localStorage.setItem("user", JSON.stringify(loggedInUser));
+  //     localStorage.setItem("token", token);
+  //     localStorage.setItem("user", JSON.stringify(loggedInUser));
 
-      if (
-        loggedInUser.role === "EQUIPMENT_OWNER" ||
-        loggedInUser.role === "OWNER"
-      ) {
-        navigate("/owner/dashboard", { replace: true });
-      } else {
-        navigate("/farmer/home", { replace: true });
-      }
+  //     if (
+  //       loggedInUser.role === "EQUIPMENT_OWNER" ||
+  //       loggedInUser.role === "OWNER"
+  //     ) {
+  //       navigate("/owner/dashboard", { replace: true });
+  //     } else {
+  //       navigate("/farmer/home", { replace: true });
+  //     }
 
-      if (
-        !response ||
-        response.success === false ||
-        response.status === "ERROR" ||
-        response.status === "FAILURE"
-      ) {
-        throw new Error(response?.message || "Invalid username or password.");
-      }
+  //     if (
+  //       !response ||
+  //       response.success === false ||
+  //       response.status === "ERROR" ||
+  //       response.status === "FAILURE"
+  //     ) {
+  //       throw new Error(response?.message || "Invalid username or password.");
+  //     }
 
-      // Store authentication token.
+  //     // Store authentication token.
       
 
-      if (token) {
-        localStorage.setItem("token", token);
-      }
+  //     if (token) {
+  //       localStorage.setItem("token", token);
+  //     }
 
-      // Store authenticated user information.
-      if (response.user) {
-        localStorage.setItem("user", JSON.stringify(response.user));
-      }
+  //     // Store authenticated user information.
+  //     if (response.user) {
+  //       localStorage.setItem("user", JSON.stringify(response.user));
+  //     }
 
-      // Store selected role if backend does not return it.
-      if (!response.user?.role) {
-        localStorage.setItem("role", role);
-      }
+  //     // Store selected role if backend does not return it.
+  //     if (!response.user?.role) {
+  //       localStorage.setItem("role", role);
+  //     }
 
-      await Swal.fire({
-        icon: "success",
-        title: "Login Successful!",
-        text: "Welcome to TractorNow!",
-        confirmButtonText: "Continue",
-        confirmButtonColor: "#2e7d32",
-        timer: 2000,
-        timerProgressBar: true,
-      });
+  //     await Swal.fire({
+  //       icon: "success",
+  //       title: "Login Successful!",
+  //       text: "Welcome to TractorNow!",
+  //       confirmButtonText: "Continue",
+  //       confirmButtonColor: "#2e7d32",
+  //       timer: 2000,
+  //       timerProgressBar: true,
+  //     });
 
-      navigateByRole(response.user?.role?.toLowerCase() || role);
-    } catch (error) {
-      console.error("Login Error:", error);
+  //     navigateByRole(response.user?.role?.toLowerCase() || role);
+  //   } catch (error) {
+  //     console.error("Login Error:", error);
 
-      await Swal.fire({
-        icon: "error",
-        title: "Login Failed!",
-        text:
-          error?.message || "Invalid username or password. Please try again.",
-        confirmButtonText: "Try Again",
-        confirmButtonColor: "#d33",
-      });
-    } finally {
-      setLoading(false);
+  //     await Swal.fire({
+  //       icon: "error",
+  //       title: "Login Failed!",
+  //       text:
+  //         error?.message || "Invalid username or password. Please try again.",
+  //       confirmButtonText: "Try Again",
+  //       confirmButtonColor: "#d33",
+  //     });
+  //   } finally {
+  //     setLoading(false);
+  //   }
+  // };
+
+
+const handleLogin = async (event) => {
+  event.preventDefault();
+
+  if (!/^[6-9]\d{9}$/.test(mobile)) {
+    await Swal.fire("Invalid Mobile", "Enter a valid 10-digit mobile number.", "warning");
+    return;
+  }
+
+  if (!password.trim()) {
+    await Swal.fire("Password Required", "Enter your password.", "warning");
+    return;
+  }
+
+  try {
+    setLoading(true);
+
+    const response = await loginUser({
+      login: mobile,
+      username: mobile,
+      mobile,
+      password,
+    });
+
+    // Validate response BEFORE saving anything
+    if (
+      !response ||
+      response.success === false ||
+      ["ERROR", "FAILURE"].includes(
+        String(response.status || "").toUpperCase()
+      )
+    ) {
+      throw new Error(response.message || "Invalid credentials.");
     }
-  };
+
+    const token = response.token || response.accessToken;
+    const user = response.user || response;
+
+    if (!token) {
+      throw new Error("Authentication token is missing.");
+    }
+
+    const userRole = String(user.role || role)
+      .trim()
+      .toUpperCase();
+
+    if (!["FARMER", "OWNER", "EQUIPMENT_OWNER"].includes(userRole)) {
+      throw new Error("Invalid user role received from server.");
+    }
+
+    const normalizedRole =
+      userRole === "OWNER" || userRole === "EQUIPMENT_OWNER"
+        ? "EQUIPMENT_OWNER"
+        : "FARMER";
+
+    // Save complete authentication information
+    localStorage.setItem("token", token);
+
+    localStorage.setItem(
+      "user",
+      JSON.stringify({
+        ...user,
+        role: normalizedRole,
+      })
+    );
+
+    await Swal.fire({
+      icon: "success",
+      title: "Login Successful!",
+      text: "Welcome to TractorNow!",
+      timer: 1500,
+      showConfirmButton: false,
+    });
+
+    // Navigate only once
+    navigate(
+      normalizedRole === "EQUIPMENT_OWNER"
+        ? "/owner/dashboard"
+        : "/farmer/home",
+      { replace: true }
+    );
+
+  } catch (error) {
+    console.error("Login Error:", error);
+
+    await Swal.fire({
+      icon: "error",
+      title: "Login Failed!",
+      text: error.message || "Unable to login.",
+    });
+
+  } finally {
+    setLoading(false);
+  }
+};
+
 
   // =========================================
   // UI
