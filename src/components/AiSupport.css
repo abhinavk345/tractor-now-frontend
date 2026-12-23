@@ -415,3 +415,214 @@
     padding: 8px;
   }
 }
+
+/* Floating AI Support Button */
+.ai-floating-button {
+  position: fixed;
+  right: 25px;
+  bottom: 25px;
+  width: 65px;
+  height: 65px;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  z-index: 9999;
+  background: linear-gradient(135deg, #16a34a, #15803d);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.6);
+
+  animation: aiPulse 2s infinite;
+  transition: transform 0.3s ease;
+}
+
+.ai-floating-button img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  position: relative;
+  z-index: 2;
+}
+
+.ai-floating-button:hover {
+  transform: scale(1.12);
+  animation-play-state: paused;
+}
+
+/* Pulsating ring effect */
+@keyframes aiPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.65);
+  }
+
+  50% {
+    box-shadow: 0 0 0 15px rgba(22, 163, 74, 0.15);
+  }
+
+  100% {
+    box-shadow: 0 0 0 25px rgba(22, 163, 74, 0);
+  }
+}
+
+/* Online indicator */
+.ai-online-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 13px;
+  height: 13px;
+  background: #22c55e;
+  border: 2px solid white;
+  border-radius: 50%;
+  z-index: 3;
+}
+
+/* Accessibility */
+@media (prefers-reduced-motion: reduce) {
+  .ai-floating-button {
+    animation: none;
+  }
+}
+
+/* Floating AI Support Button */
+.ai-floating-button {
+  position: fixed;
+  right: 25px;
+  bottom: 25px;
+  width: 65px;
+  height: 65px;
+  border: none;
+  border-radius: 50%;
+  cursor: pointer;
+  z-index: 9999;
+  background: #16a34a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: aiPulse 2s infinite;
+}
+
+/* AI Image */
+.ai-floating-button img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  position: relative;
+  z-index: 2;
+}
+
+/* Pulsating ring */
+@keyframes aiPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.6);
+  }
+
+  70% {
+    box-shadow: 0 0 0 18px rgba(22, 163, 74, 0);
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0);
+  }
+}
+
+/* Need Help Tooltip */
+.ai-help-tooltip {
+  position: absolute;
+  right: 75px;
+  top: 50%;
+  transform: translateY(-50%);
+  background: #15803d;
+  color: white;
+  padding: 11px 18px;
+  border-radius: 25px;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+  z-index: 1;
+
+  animation: helpPopOut 0.6s ease-out,
+             helpGlow 2s infinite 0.6s;
+}
+
+/* Tooltip arrow */
+.ai-help-tooltip::after {
+  content: "";
+  position: absolute;
+  right: -7px;
+  top: 50%;
+  transform: translateY(-50%);
+  border-top: 7px solid transparent;
+  border-bottom: 7px solid transparent;
+  border-left: 8px solid #15803d;
+}
+
+/* Pop-out animation */
+@keyframes helpPopOut {
+  0% {
+    opacity: 0;
+    transform: translate(20px, -50%) scale(0.5);
+  }
+
+  70% {
+    opacity: 1;
+    transform: translate(-4px, -50%) scale(1.08);
+  }
+
+  100% {
+    opacity: 1;
+    transform: translate(0, -50%) scale(1);
+  }
+}
+
+/* Gentle tooltip glow */
+@keyframes helpGlow {
+  0%, 100% {
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.2);
+  }
+
+  50% {
+    box-shadow: 0 4px 20px rgba(22, 163, 74, 0.5);
+  }
+}
+
+/* Online indicator */
+.ai-online-dot {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 13px;
+  height: 13px;
+  background: #22c55e;
+  border: 2px solid white;
+  border-radius: 50%;
+  z-index: 3;
+}
+
+/* Mobile responsive */
+@media (max-width: 480px) {
+  .ai-floating-button {
+    right: 15px;
+    bottom: 20px;
+    width: 58px;
+    height: 58px;
+  }
+
+  .ai-help-tooltip {
+    right: 68px;
+    font-size: 12px;
+    padding: 9px 14px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-floating-button,
+  .ai-help-tooltip {
+    animation: none;
+  }
+}

@@ -1,4 +1,3 @@
-
 import React, { useState, useRef, useEffect } from "react";
 import "./AiSupport.css";
 
@@ -42,8 +41,7 @@ export default function AiSupport() {
 
   // Active session
   const activeSession =
-    sessions.find((session) => session.id === activeSessionId) ||
-    sessions[0];
+    sessions.find((session) => session.id === activeSessionId) || sessions[0];
 
   // Check AI server connection
   useEffect(() => {
@@ -92,10 +90,8 @@ export default function AiSupport() {
   const updateMessages = (sessionId, messages) => {
     setSessions((prev) =>
       prev.map((session) =>
-        session.id === sessionId
-          ? { ...session, messages }
-          : session
-      )
+        session.id === sessionId ? { ...session, messages } : session,
+      ),
     );
   };
 
@@ -131,10 +127,7 @@ export default function AiSupport() {
       content: text,
     };
 
-    const updatedMessages = [
-      ...activeSession.messages,
-      userMessage,
-    ];
+    const updatedMessages = [...activeSession.messages, userMessage];
 
     const messagesWithAssistant = [
       ...updatedMessages,
@@ -149,14 +142,13 @@ export default function AiSupport() {
     // Update conversation title
     setSessions((prev) =>
       prev.map((session) =>
-        session.id === sessionId &&
-        session.title === "New conversation"
+        session.id === sessionId && session.title === "New conversation"
           ? {
               ...session,
               title: text.slice(0, 35),
             }
-          : session
-      )
+          : session,
+      ),
     );
 
     setMessage("");
@@ -186,14 +178,10 @@ export default function AiSupport() {
               const messages = [...session.messages];
               const lastIndex = messages.length - 1;
 
-              if (
-                lastIndex >= 0 &&
-                messages[lastIndex].role === "assistant"
-              ) {
+              if (lastIndex >= 0 && messages[lastIndex].role === "assistant") {
                 messages[lastIndex] = {
                   ...messages[lastIndex],
-                  content:
-                    messages[lastIndex].content + chunk,
+                  content: messages[lastIndex].content + chunk,
                 };
               }
 
@@ -201,7 +189,7 @@ export default function AiSupport() {
                 ...session,
                 messages,
               };
-            })
+            }),
           );
         },
       });
@@ -216,8 +204,8 @@ export default function AiSupport() {
                   content:
                     "Sorry, AI returned an empty response. Please try again.",
                 }
-              : msg
-          )
+              : msg,
+          ),
         );
       }
     } catch (error) {
@@ -233,10 +221,7 @@ export default function AiSupport() {
             const messages = [...session.messages];
             const lastIndex = messages.length - 1;
 
-            if (
-              lastIndex >= 0 &&
-              messages[lastIndex].role === "assistant"
-            ) {
+            if (lastIndex >= 0 && messages[lastIndex].role === "assistant") {
               messages[lastIndex] = {
                 ...messages[lastIndex],
                 content:
@@ -249,7 +234,7 @@ export default function AiSupport() {
               ...session,
               messages,
             };
-          })
+          }),
         );
       }
     } finally {
@@ -261,13 +246,10 @@ export default function AiSupport() {
   // Initialize speech recognition
   useEffect(() => {
     const SpeechRecognition =
-      window.SpeechRecognition ||
-      window.webkitSpeechRecognition;
+      window.SpeechRecognition || window.webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      console.warn(
-        "Speech recognition is not supported in this browser."
-      );
+      console.warn("Speech recognition is not supported in this browser.");
       return;
     }
 
@@ -287,17 +269,10 @@ export default function AiSupport() {
     recognition.onresult = (event) => {
       let finalTranscript = "";
 
-      for (
-        let i = event.resultIndex;
-        i < event.results.length;
-        i++
-      ) {
+      for (let i = event.resultIndex; i < event.results.length; i++) {
         const result = event.results[i];
 
-        if (
-          result.isFinal &&
-          !processedResultsRef.current.has(i)
-        ) {
+        if (result.isFinal && !processedResultsRef.current.has(i)) {
           processedResultsRef.current.add(i);
 
           finalTranscript += result[0].transcript;
@@ -315,10 +290,7 @@ export default function AiSupport() {
     };
 
     recognition.onerror = (event) => {
-      console.error(
-        "Speech recognition error:",
-        event.error
-      );
+      console.error("Speech recognition error:", event.error);
 
       listeningRef.current = false;
       setListening(false);
@@ -348,9 +320,7 @@ export default function AiSupport() {
     const recognition = recognitionRef.current;
 
     if (!recognition) {
-      alert(
-        "Speech recognition is not supported. Please use Google Chrome."
-      );
+      alert("Speech recognition is not supported. Please use Google Chrome.");
       return;
     }
 
@@ -363,19 +333,14 @@ export default function AiSupport() {
       processedResultsRef.current.clear();
       recognition.start();
     } catch (error) {
-      console.error(
-        "Unable to start speech recognition:",
-        error
-      );
+      console.error("Unable to start speech recognition:", error);
     }
   };
 
   // Text to speech
   const speakMessage = (text) => {
     if (!("speechSynthesis" in window)) {
-      alert(
-        "Text-to-speech is not supported in this browser."
-      );
+      alert("Text-to-speech is not supported in this browser.");
       return;
     }
 
@@ -428,6 +393,7 @@ export default function AiSupport() {
   return (
     <>
       {/* Floating AI Support Button */}
+
       <button
         type="button"
         className="ai-floating-button"
@@ -435,17 +401,16 @@ export default function AiSupport() {
         aria-label="Open AI Support"
         aria-expanded={isOpen}
       >
+        {!isOpen && <span className="ai-help-tooltip">Need Help?</span>}
+
         <img src={image} alt="AI Support" />
 
-        {!isOpen && (
-          <span className="ai-online-dot" />
-        )}
+        {!isOpen && <span className="ai-online-dot" />}
       </button>
 
       {/* AI Chat Popup */}
       {isOpen && (
         <div className="ai-chat-window">
-
           {/* Header */}
           <div className="ai-chat-header">
             <div className="ai-header-profile">
@@ -456,14 +421,10 @@ export default function AiSupport() {
 
                 <small
                   className={
-                    aiOnline
-                      ? "ai-status-online"
-                      : "ai-status-offline"
+                    aiOnline ? "ai-status-online" : "ai-status-offline"
                   }
                 >
-                  {aiOnline
-                    ? "● Online Support"
-                    : "● AI Server Offline"}
+                  {aiOnline ? "● Online Support" : "● AI Server Offline"}
                 </small>
               </div>
             </div>
@@ -491,7 +452,6 @@ export default function AiSupport() {
 
           {/* Chat Body */}
           <div className="ai-chat-body">
-
             {/* Session Sidebar */}
             <div className="ai-session-list">
               <button
@@ -506,11 +466,7 @@ export default function AiSupport() {
                 <button
                   type="button"
                   key={session.id}
-                  className={
-                    activeSessionId === session.id
-                      ? "active"
-                      : ""
-                  }
+                  className={activeSessionId === session.id ? "active" : ""}
                   onClick={() => {
                     setActiveSessionId(session.id);
                     setMessage("");
@@ -524,39 +480,28 @@ export default function AiSupport() {
 
             {/* Messages Area */}
             <div className="ai-message-area">
-              {activeSession?.messages.map(
-                (msg, index) => (
-                  <div
-                    key={index}
-                    className={`ai-message ${msg.role}`}
-                  >
-                    <div className="ai-message-content">
-                      {msg.content}
-                    </div>
+              {activeSession?.messages.map((msg, index) => (
+                <div key={index} className={`ai-message ${msg.role}`}>
+                  <div className="ai-message-content">{msg.content}</div>
 
-                    {/* Text to Speech for assistant messages */}
-                    {msg.role === "assistant" &&
-                      msg.content.trim() && (
-                        <button
-                          type="button"
-                          className="ai-speak-button"
-                          onClick={() =>
-                            speakMessage(msg.content)
-                          }
-                          title="Listen to AI response"
-                        >
-                          {speaking ? "⏹ Stop" : "🔊 Listen"}
-                        </button>
-                      )}
-                  </div>
-                )
-              )}
+                  {/* Text to Speech for assistant messages */}
+                  {msg.role === "assistant" && msg.content.trim() && (
+                    <button
+                      type="button"
+                      className="ai-speak-button"
+                      onClick={() => speakMessage(msg.content)}
+                      title="Listen to AI response"
+                    >
+                      {speaking ? "⏹ Stop" : "🔊 Listen"}
+                    </button>
+                  )}
+                </div>
+              ))}
 
               {/* Typing indicator */}
               {loading &&
-                activeSession?.messages[
-                  activeSession.messages.length - 1
-                ]?.content === "" && (
+                activeSession?.messages[activeSession.messages.length - 1]
+                  ?.content === "" && (
                   <div className="ai-message assistant">
                     <div className="ai-message-content">
                       <div className="ai-typing-indicator">
@@ -596,15 +541,9 @@ export default function AiSupport() {
             {/* Speech to Text */}
             <button
               type="button"
-              className={`ai-mic-button ${
-                listening ? "listening" : ""
-              }`}
+              className={`ai-mic-button ${listening ? "listening" : ""}`}
               onClick={startSpeechRecognition}
-              title={
-                listening
-                  ? "Stop listening"
-                  : "Speech to text"
-              }
+              title={listening ? "Stop listening" : "Speech to text"}
               aria-label={
                 listening
                   ? "Stop speech recognition"
@@ -629,9 +568,7 @@ export default function AiSupport() {
 
           {/* Footer */}
           <div className="ai-chat-bottom">
-            {listening
-              ? "Listening... Speak now"
-              : "Powered by TractorNow AI"}
+            {listening ? "Listening... Speak now" : "Powered by TractorNow AI"}
           </div>
         </div>
       )}
