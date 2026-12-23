@@ -1,10 +1,14 @@
+
 package com.sita.enterprises.TractorNow.controller;
 
 import com.sita.enterprises.TractorNow.dto.booking.BookingRequest;
 import com.sita.enterprises.TractorNow.service.BookingService;
+
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -14,80 +18,106 @@ public class BookingController {
 
     private final BookingService bookingService;
 
+    private Long getLoggedInUserId(Authentication authentication) {
+
+        if (authentication == null ||
+                authentication.getName() == null) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.UNAUTHORIZED,
+                    "Authentication required"
+            );
+        }
+
+        try {
+            return Long.valueOf(authentication.getName());
+        } catch (NumberFormatException ex) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.UNAUTHORIZED,
+                    "Invalid authenticated user ID"
+            );
+        }
+    }
+
     @PostMapping
     public ResponseEntity<?> create(
-            @Valid @RequestBody
-            BookingRequest request) {
-
-        return ResponseEntity.ok(
-                bookingService.create(request)
-        );
+            @Valid @RequestBody BookingRequest request
+    ) {
+        return ResponseEntity.ok(bookingService.create(request));
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<?> getById(
-            @PathVariable Long id) {
-
-        return ResponseEntity.ok(
-                bookingService.getById(id)
-        );
+            @PathVariable Long id
+    ) {
+        return ResponseEntity.ok(bookingService.getById(id));
     }
 
     @GetMapping("/farmer/{farmerId}")
     public ResponseEntity<?> farmerBookings(
-            @PathVariable Long farmerId) {
-
+            @PathVariable Long farmerId
+    ) {
         return ResponseEntity.ok(
-                bookingService.getFarmerBookings(
-                        farmerId
-                )
+                bookingService.getFarmerBookings(farmerId)
         );
     }
 
-    @GetMapping("/owner/{ownerId}")
+    // Authenticated owner's bookings
+    @GetMapping("/owner/me")
     public ResponseEntity<?> ownerBookings(
-            @PathVariable Long ownerId) {
+            Authentication authentication
+    ) {
+        Long ownerId = getLoggedInUserId(authentication);
 
         return ResponseEntity.ok(
-                bookingService.getOwnerBookings(
-                        ownerId
-                )
+                bookingService.getOwnerBookings(ownerId)
         );
     }
 
     @PutMapping("/{id}/confirm")
     public ResponseEntity<?> confirm(
-            @PathVariable Long id) {
+            @PathVariable Long id,
+            Authentication authentication
+    ) {
+        Long ownerId = getLoggedInUserId(authentication);
 
         return ResponseEntity.ok(
-                bookingService.confirm(id)
+                bookingService.confirm(id, ownerId)
         );
     }
 
     @PutMapping("/{id}/cancel")
     public ResponseEntity<?> cancel(
-            @PathVariable Long id) {
+            @PathVariable Long id,
+            Authentication authentication
+    ) {
+        Long ownerId = getLoggedInUserId(authentication);
 
         return ResponseEntity.ok(
-                bookingService.cancel(id)
+                bookingService.cancel(id, ownerId)
         );
     }
 
     @PutMapping("/{id}/ongoing")
     public ResponseEntity<?> ongoing(
-            @PathVariable Long id) {
+            @PathVariable Long id,
+            Authentication authentication
+    ) {
+        Long ownerId = getLoggedInUserId(authentication);
 
         return ResponseEntity.ok(
-                bookingService.ongoing(id)
+                bookingService.ongoing(id, ownerId)
         );
     }
 
     @PutMapping("/{id}/complete")
     public ResponseEntity<?> complete(
-            @PathVariable Long id) {
+            @PathVariable Long id,
+            Authentication authentication
+    ) {
+        Long ownerId = getLoggedInUserId(authentication);
 
         return ResponseEntity.ok(
-                bookingService.complete(id)
+                bookingService.complete(id, ownerId)
         );
     }
 }

@@ -110,6 +110,7 @@ public class BookingServiceImpl implements BookingService {
 
         booking.setFarmer(farmer);
         booking.setEquipment(equipment);
+        booking.setOwner(equipment.getOwner());
 
         booking.setFromDateTime(
                 request.getFromDateTime()
@@ -224,7 +225,7 @@ public class BookingServiceImpl implements BookingService {
                 .collect(Collectors.toList());
     }
 
-    @Override
+    //@Override
 //    public Object confirm(Long id) {
 //
 //        Booking booking =
@@ -282,82 +283,82 @@ public class BookingServiceImpl implements BookingService {
         return toResponse(saved);
     }
 
-    @Override
-    public Object cancel(Long id) {
-
-        Booking booking =
-                getBooking(id);
-
-        if (booking.getStatus()
-                == BookingStatus.COMPLETED) {
-
-            throw new IllegalStateException(
-                    "Completed booking cannot be cancelled"
-            );
-        }
-
-        if (booking.getStatus()
-                == BookingStatus.CANCELLED) {
-
-            throw new IllegalStateException(
-                    "Booking is already cancelled"
-            );
-        }
-
-        booking.setStatus(
-                BookingStatus.CANCELLED
-        );
-
-        return toResponse(
-                bookingRepository.save(booking)
-        );
-    }
-
-    @Override
-    public Object ongoing(Long id) {
-
-        Booking booking =
-                getBooking(id);
-
-        if (booking.getStatus()
-                != BookingStatus.CONFIRMED) {
-
-            throw new IllegalStateException(
-                    "Only confirmed bookings can become ongoing"
-            );
-        }
-
-        booking.setStatus(
-                BookingStatus.ONGOING
-        );
-
-        return toResponse(
-                bookingRepository.save(booking)
-        );
-    }
-
-    @Override
-    public Object complete(Long id) {
-
-        Booking booking =
-                getBooking(id);
-
-        if (booking.getStatus()
-                != BookingStatus.ONGOING) {
-
-            throw new IllegalStateException(
-                    "Only ongoing bookings can be completed"
-            );
-        }
-
-        booking.setStatus(
-                BookingStatus.COMPLETED
-        );
-
-        return toResponse(
-                bookingRepository.save(booking)
-        );
-    }
+//    //@Override
+//    public Object cancel(Long id,Long ownerId) {
+//
+//        Booking booking =
+//                getBooking(id);
+//
+//        if (booking.getStatus()
+//                == BookingStatus.COMPLETED) {
+//
+//            throw new IllegalStateException(
+//                    "Completed booking cannot be cancelled"
+//            );
+//        }
+//
+//        if (booking.getStatus()
+//                == BookingStatus.CANCELLED) {
+//
+//            throw new IllegalStateException(
+//                    "Booking is already cancelled"
+//            );
+//        }
+//
+//        booking.setStatus(
+//                BookingStatus.CANCELLED
+//        );
+//
+//        return toResponse(
+//                bookingRepository.save(booking)
+//        );
+//    }
+//
+//    @Override
+//    public Object ongoing(Long id) {
+//
+//        Booking booking =
+//                getBooking(id);
+//
+//        if (booking.getStatus()
+//                != BookingStatus.CONFIRMED) {
+//
+//            throw new IllegalStateException(
+//                    "Only confirmed bookings can become ongoing"
+//            );
+//        }
+//
+//        booking.setStatus(
+//                BookingStatus.ONGOING
+//        );
+//
+//        return toResponse(
+//                bookingRepository.save(booking)
+//        );
+//    }
+//
+//    @Override
+//    public Object complete(Long id) {
+//
+//        Booking booking =
+//                getBooking(id);
+//
+//        if (booking.getStatus()
+//                != BookingStatus.ONGOING) {
+//
+//            throw new IllegalStateException(
+//                    "Only ongoing bookings can be completed"
+//            );
+//        }
+//
+//        booking.setStatus(
+//                BookingStatus.COMPLETED
+//        );
+//
+//        return toResponse(
+//                bookingRepository.save(booking)
+//        );
+//    }
 
     private Booking getBooking(Long id) {
 
@@ -546,6 +547,16 @@ public class BookingServiceImpl implements BookingService {
                     "farmerName",
                     booking.getFarmer().getFullName()
             );
+
+            response.put(
+                    "farmerMobile",
+                    booking.getFarmer().getMobile()
+            );
+
+            response.put(
+                    "farmerEmail",
+                    booking.getFarmer().getEmail()
+            );
         }
 
         if (booking.getEquipment() != null) {
@@ -583,5 +594,110 @@ public class BookingServiceImpl implements BookingService {
         }
 
         return response;
+    }
+
+    public Object confirm(Long id, Long ownerId) {
+
+        Booking booking = getOwnerBooking(id, ownerId);
+
+        if (booking.getStatus() != BookingStatus.PENDING) {
+            throw new IllegalStateException(
+                    "Only pending bookings can be confirmed"
+            );
+        }
+
+        booking.setStatus(BookingStatus.CONFIRMED);
+
+        Booking saved = bookingRepository.save(booking);
+
+        notificationService.create(
+                saved.getFarmer().getId(),
+                "Booking Confirmed",
+                "Your booking for " + saved.getEquipment().getName()
+                        + " has been confirmed by the equipment owner.",
+                "BOOKING"
+        );
+
+        return toResponse(saved);
+    }
+
+
+    public Object cancel(Long id, Long ownerId) {
+
+        Booking booking = getOwnerBooking(id, ownerId);
+
+        if (booking.getStatus() == BookingStatus.COMPLETED ||
+                booking.getStatus() == BookingStatus.CANCELLED) {
+
+            throw new IllegalStateException(
+                    "This booking cannot be cancelled"
+            );
+        }
+
+        booking.setStatus(BookingStatus.CANCELLED);
+
+        Booking saved = bookingRepository.save(booking);
+
+        notificationService.create(
+                saved.getFarmer().getId(),
+                "Booking Cancelled",
+                "Your booking for " + saved.getEquipment().getName()
+                        + " has been cancelled by the equipment owner.",
+                "BOOKING"
+        );
+
+        return toResponse(saved);
+    }
+
+
+    public Object ongoing(Long id, Long ownerId) {
+
+        Booking booking = getOwnerBooking(id, ownerId);
+
+        if (booking.getStatus() != BookingStatus.CONFIRMED) {
+            throw new IllegalStateException(
+                    "Only confirmed bookings can become ongoing"
+            );
+        }
+
+        booking.setStatus(BookingStatus.ONGOING);
+
+        return toResponse(bookingRepository.save(booking));
+    }
+
+    public Object complete(Long id, Long ownerId) {
+
+        Booking booking = getOwnerBooking(id, ownerId);
+
+        if (booking.getStatus() != BookingStatus.ONGOING) {
+            throw new IllegalStateException(
+                    "Only ongoing bookings can be completed"
+            );
+        }
+
+        booking.setStatus(BookingStatus.COMPLETED);
+
+        return toResponse(bookingRepository.save(booking));
+    }
+    private Booking getOwnerBooking(Long bookingId, Long ownerId) {
+
+        Booking booking = bookingRepository.findById(bookingId)
+                .orElseThrow(() ->
+                        new NoSuchElementException("Booking not found")
+                );
+
+        Long actualOwnerId = booking.getEquipment() != null
+                && booking.getEquipment().getOwner() != null
+                ? booking.getEquipment().getOwner().getId()
+                : null;
+
+        if (actualOwnerId == null || !actualOwnerId.equals(ownerId)) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN,
+                    "You are not authorized to manage this booking"
+            );
+        }
+
+        return booking;
     }
 }

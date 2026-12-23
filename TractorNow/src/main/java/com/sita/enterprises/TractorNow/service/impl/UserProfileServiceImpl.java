@@ -173,4 +173,115 @@ public class UserProfileServiceImpl implements UserProfileService {
 
         return response;
     }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<String, Object> getOwnerProfile(Long userId) {
+        User user = findUser(userId);
+        validateOwner(user);
+        return toResponse(user);
+    }
+
+    @Override
+    public Map<String, Object> updateOwnerProfile(
+            Long userId,
+            UserProfileUpdateRequest request) {
+
+        User user = findUser(userId);
+        validateOwner(user);
+
+        String fullName = request.getFullName().trim();
+        String mobile = request.getMobile().trim();
+
+        if (userRepository.existsByMobileAndIdNot(mobile, userId)) {
+            throw new IllegalArgumentException(
+                    "Mobile number is already registered"
+            );
+        }
+
+        if (request.getEmail() != null &&
+                userRepository.existsByEmailAndIdNot(
+                        request.getEmail().trim(), userId)) {
+            throw new IllegalArgumentException(
+                    "Email address is already registered"
+            );
+        }
+
+        user.setFullName(fullName);
+        user.setMobile(mobile);
+
+        if (request.getEmail() != null) {
+            user.setEmail(request.getEmail().trim());
+        }
+
+        user.setVillage(request.getVillage());
+        user.setDistrict(request.getDistrict());
+        user.setState(request.getState());
+        user.setPincode(request.getPincode());
+
+        if (request.getEmail() != null &&
+                !request.getEmail().trim().equalsIgnoreCase(
+                        user.getEmail() == null ? "" : user.getEmail())) {
+            user.setEmailVerified(false);
+        }
+
+        return toResponse(userRepository.save(user));
+    }
+
+    @Override
+    public String uploadOwnerProfileImage(
+            Long userId,
+            MultipartFile file) {
+
+        User user = findUser(userId);
+        validateOwner(user);
+
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException("Please select an image.");
+        }
+
+        if (file.getSize() > 5 * 1024 * 1024) {
+            throw new IllegalArgumentException(
+                    "Image size must not exceed 5 MB."
+            );
+        }
+
+        String contentType = file.getContentType();
+
+        if (contentType == null ||
+                !(contentType.equals("image/jpeg") ||
+                        contentType.equals("image/png") ||
+                        contentType.equals("image/webp"))) {
+            throw new IllegalArgumentException(
+                    "Only JPG, PNG and WEBP images are allowed."
+            );
+        }
+
+        try {
+            String base64 = Base64.getEncoder()
+                    .encodeToString(file.getBytes());
+
+            String imageData =
+                    "data:" + contentType + ";base64," + base64;
+
+            user.setProfileImage(imageData);
+            userRepository.save(user);
+
+            return imageData;
+
+        } catch (IOException e) {
+            throw new RuntimeException(
+                    "Unable to upload profile image.", e
+            );
+        }
+    }
+
+    private void validateOwner(User user) {
+        if (user.getRole() != UserRole.EQUIPMENT_OWNER) {
+            throw new IllegalArgumentException(
+                    "This profile is only available to equipment owners."
+            );
+        }
+    }
+
 }

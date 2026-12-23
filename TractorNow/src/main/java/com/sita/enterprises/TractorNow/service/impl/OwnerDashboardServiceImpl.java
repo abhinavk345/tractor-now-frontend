@@ -9,6 +9,18 @@ import com.sita.enterprises.TractorNow.service.OwnerDashboardService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.sita.enterprises.TractorNow.entity.Payment;
+import com.sita.enterprises.TractorNow.enums.PaymentStatus;
+import com.sita.enterprises.TractorNow.repository.PaymentRepository;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.YearMonth;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Collectors;
+
+
 
 import java.util.HashMap;
 import java.util.Map;
@@ -23,6 +35,7 @@ public class OwnerDashboardServiceImpl
 
     private final EquipmentRepository
             equipmentRepository;
+    private final PaymentRepository paymentRepository;
 
     private final BookingRepository
             bookingRepository;
@@ -122,33 +135,119 @@ public class OwnerDashboardServiceImpl
                 .toList();
     }
 
+
     @Override
-    public Object getEarnings(
-            Long ownerId
-    ) {
+    public Object getEarnings(Long ownerId) {
 
-        var bookings =
-                bookingRepository
-                        .findByOwnerIdOrderByCreatedAtDesc(
-                                ownerId
-                        );
+        var payments = paymentRepository.findAll()
+                .stream()
+                .filter(payment ->
+                        payment.getBooking() != null
+                                && payment.getBooking().getOwner() != null
+                                && payment.getBooking().getOwner().getId().equals(ownerId)
+                )
+                .toList();
 
-        double total =
-                bookings.stream()
-                        .filter(b ->
-                                b.getStatus()
-                                        == BookingStatus
-                                        .COMPLETED
-                        )
-                        .mapToDouble(
-                                Booking::getTotalAmount
-                        )
-                        .sum();
+        LocalDate today = LocalDate.now();
+        YearMonth currentMonth = YearMonth.now();
 
-        return Map.of(
-                "totalEarnings",
-                total
-        );
+        double totalEarnings = payments.stream()
+                .filter(p -> p.getStatus() == PaymentStatus.SUCCESS)
+                .mapToDouble(p -> p.getAmount() == null ? 0.0 : p.getAmount())
+                .sum();
+
+        double todayEarnings = payments.stream()
+                .filter(p -> p.getStatus() == PaymentStatus.SUCCESS)
+                .filter(p -> p.getPaymentDate() != null
+                        && p.getPaymentDate().toLocalDate().equals(today))
+                .mapToDouble(p -> p.getAmount() == null ? 0.0 : p.getAmount())
+                .sum();
+
+        double monthlyEarnings = payments.stream()
+                .filter(p -> p.getStatus() == PaymentStatus.SUCCESS)
+                .filter(p -> p.getPaymentDate() != null
+                        && YearMonth.from(p.getPaymentDate()).equals(currentMonth))
+                .mapToDouble(p -> p.getAmount() == null ? 0.0 : p.getAmount())
+                .sum();
+
+        double pendingAmount = payments.stream()
+                .filter(p -> p.getStatus() == PaymentStatus.PENDING)
+                .mapToDouble(p -> p.getAmount() == null ? 0.0 : p.getAmount())
+                .sum();
+
+        long successfulPayments = payments.stream()
+                .filter(p -> p.getStatus() == PaymentStatus.SUCCESS)
+                .count();
+
+        long pendingPayments = payments.stream()
+                .filter(p -> p.getStatus() == PaymentStatus.PENDING)
+                .count();
+
+        List<Map<String, Object>> transactions = payments.stream()
+                .sorted((a, b) -> {
+                    if (a.getPaymentDate() == null) return 1;
+                    if (b.getPaymentDate() == null) return -1;
+                    return b.getPaymentDate().compareTo(a.getPaymentDate());
+                })
+                .map(payment -> {
+                    Map<String, Object> item = new HashMap<>();
+
+                    var booking = payment.getBooking();
+
+                    item.put("paymentId", payment.getId());
+                    item.put("bookingId", booking.getId());
+                    item.put("bookingNumber", booking.getBookingNumber());
+                    item.put("equipmentName",
+                            booking.getEquipment() == null
+                                    ? "Equipment"
+                                    : booking.getEquipment().getName());
+                    item.put("farmerName",
+                            booking.getFarmer() == null
+                                    ? "Farmer"
+                                    : booking.getFarmer().getFullName());
+                    item.put("amount", payment.getAmount());
+                    item.put("paymentMethod", payment.getPaymentMethod());
+                    item.put("status", payment.getStatus());
+                    item.put("transactionId", payment.getTransactionId());
+                    item.put("paymentDate", payment.getPaymentDate());
+
+                    return item;
+                })
+                .toList();
+
+        List<Map<String, Object>> monthlyChart = new ArrayList<>();
+
+        for (int i = 5; i >= 0; i--) {
+
+            YearMonth month = currentMonth.minusMonths(i);
+
+            double amount = payments.stream()
+                    .filter(p -> p.getStatus() == PaymentStatus.SUCCESS)
+                    .filter(p -> p.getPaymentDate() != null
+                            && YearMonth.from(p.getPaymentDate()).equals(month))
+                    .mapToDouble(p -> p.getAmount() == null ? 0.0 : p.getAmount())
+                    .sum();
+
+            Map<String, Object> monthData = new HashMap<>();
+            monthData.put("month", month.format(
+                    DateTimeFormatter.ofPattern("MMM yyyy")));
+            monthData.put("amount", amount);
+
+            monthlyChart.add(monthData);
+        }
+
+        Map<String, Object> response = new HashMap<>();
+
+        response.put("totalEarnings", totalEarnings);
+        response.put("todayEarnings", todayEarnings);
+        response.put("monthlyEarnings", monthlyEarnings);
+        response.put("pendingAmount", pendingAmount);
+        response.put("successfulPayments", successfulPayments);
+        response.put("pendingPayments", pendingPayments);
+        response.put("transactions", transactions);
+        response.put("monthlyChart", monthlyChart);
+
+        return response;
     }
 
     @Override

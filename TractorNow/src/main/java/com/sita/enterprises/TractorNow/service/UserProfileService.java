@@ -15,4 +15,13 @@ public interface UserProfileService {
         Long userId,
         UserProfileUpdateRequest request
     );
+
+    Map<String, Object> getOwnerProfile(Long userId);
+
+    Map<String, Object> updateOwnerProfile(
+            Long userId,
+            UserProfileUpdateRequest request
+    );
+
+    String uploadOwnerProfileImage(Long userId, MultipartFile file);
 }

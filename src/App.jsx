@@ -12,12 +12,15 @@ import AiSupport from "./components/AiSupport.jsx";
 import OwnerEquipment from "./pages/owner/OwnerEquipment";
 import AddEquipment from "./pages/owner/AddEquipment";
 import EditEquipment from "./pages/owner/EditEquipment";
+import OwnerEarnings from "./pages/owner/OwnerEarnings";
 
 import FarmerHome from "./pages/farmer/FarmerHome";
 import FarmerBookings from "./pages/farmer/FarmerBookings";
 import Chat from "./pages/farmer/Chat";
 import Profile from "./pages/farmer/Profile";
 import NotificationPage from "./pages/farmer/NotificationPage";
+import OwnerBookings from "./pages/owner/OwnerBookings";
+import OwnerProfile from "./pages/owner/OwnerProfile";
 
 import OwnerDashboard from "./pages/owner/OwnerDashboard";
 import OwnerChat from "./pages/owner/OwnerChat";
@@ -183,14 +186,40 @@ function App() {
         />
 
         <Route
-  path="/owner/equipment/edit/:id"
-  element={
-    <ProtectedRoute allowedRoles={["EQUIPMENT_OWNER"]}>
-      <EditEquipment />
-    </ProtectedRoute>
-  }
-/>
+          path="/owner/equipment/edit/:id"
+          element={
+            <ProtectedRoute allowedRoles={["EQUIPMENT_OWNER"]}>
+              <EditEquipment />
+            </ProtectedRoute>
+          }
+        />
 
+        <Route
+          path="/owner/bookings"
+          element={
+            <ProtectedRoute allowedRoles={["EQUIPMENT_OWNER"]}>
+              <OwnerBookings />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/owner/earnings"
+          element={
+            <ProtectedRoute allowedRoles={["EQUIPMENT_OWNER"]}>
+              <OwnerEarnings />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/owner/profile"
+          element={
+            <ProtectedRoute allowedRoles={["EQUIPMENT_OWNER"]}>
+              <OwnerProfile />
+            </ProtectedRoute>
+          }
+        />
       </Routes>
       <AiSupport />
     </BrowserRouter>

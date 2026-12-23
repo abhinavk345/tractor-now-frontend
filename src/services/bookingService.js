@@ -49,3 +49,72 @@ export const cancelFarmerBooking = async (bookingId) => {
 
   return response.data;
 };
+
+
+/**
+ * Confirm booking.
+ */
+export const confirmOwnerBooking = async (bookingId) => {
+  const response = await api.put(
+    `/bookings/${encodeURIComponent(bookingId)}/confirm`,
+    {},
+    getAuthConfig()
+  );
+
+  return response.data;
+};
+
+/**
+ * Cancel/reject booking.
+ */
+export const rejectOwnerBooking = async (bookingId) => {
+  const response = await api.put(
+    `/bookings/${encodeURIComponent(bookingId)}/cancel`,
+    {},
+    getAuthConfig()
+  );
+
+  return response.data;
+};
+
+/**
+ * Mark booking as ongoing.
+ */
+export const startOwnerBooking = async (bookingId) => {
+  const response = await api.put(
+    `/bookings/${encodeURIComponent(bookingId)}/ongoing`,
+    {},
+    getAuthConfig()
+  );
+
+  return response.data;
+};
+
+/**
+ * Mark booking as completed.
+ */
+export const completeOwnerBooking = async (bookingId) => {
+  const response = await api.put(
+    `/bookings/${encodeURIComponent(bookingId)}/complete`,
+    {},
+    getAuthConfig()
+  );
+
+  return response.data;
+};
+
+
+export const getOwnerBookings = async () => {
+  const response = await api.get(
+    "/bookings/owner/me",
+    getAuthConfig()
+  );
+
+  const payload = response.data;
+
+  if (Array.isArray(payload)) return payload;
+  if (Array.isArray(payload?.data)) return payload.data;
+  if (Array.isArray(payload?.content)) return payload.content;
+
+  return [];
+};

@@ -470,7 +470,7 @@ public class EquipmentServiceImpl implements EquipmentService {
         return toResponse(saved);
     }
 
-    
+
     private Map<String, Object> toResponse(
             Equipment equipment
     ) {

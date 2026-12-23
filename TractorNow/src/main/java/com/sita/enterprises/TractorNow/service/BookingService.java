@@ -18,11 +18,11 @@ public interface BookingService {
             Long ownerId
     );
 
-    Object confirm(Long id);
+    //Object confirm(Long id);
+    Object confirm(Long id, Long ownerId);
+    Object cancel(Long id, Long ownerId);
 
-    Object cancel(Long id);
+    Object ongoing(Long id, Long ownerId);
 
-    Object ongoing(Long id);
-
-    Object complete(Long id);
+    Object complete(Long id, Long ownerId);
 }

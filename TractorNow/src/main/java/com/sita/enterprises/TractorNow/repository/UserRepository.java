@@ -21,6 +21,7 @@ public interface UserRepository
     boolean existsByEmail(String email);
 
     boolean existsByMobileAndIdNot(String mobile, Long id);
+    boolean existsByEmailAndIdNot(String email, Long id);
 
     boolean existsByGoogleSub(String googleSub);
 
