@@ -5,6 +5,8 @@ import com.sita.enterprises.TractorNow.service.ChatService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -16,75 +18,107 @@ public class ChatController {
 
     private final ChatService chatService;
 
-    // Create or retrieve a conversation
+    private Long getCurrentUserId() {
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
+
+        if (authentication == null
+                || !authentication.isAuthenticated()
+                || !(authentication.getPrincipal() instanceof Long)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Authentication required"
+            );
+        }
+
+        return (Long) authentication.getPrincipal();
+    }
+
     @PostMapping("/conversations")
     public ResponseEntity<?> createConversation(
             @RequestBody Map<String, Long> request) {
 
-        Long farmerId = request.get("farmerId");
         Long ownerId = request.get("ownerId");
 
-        if (farmerId == null || ownerId == null) {
-            return ResponseEntity.badRequest()
-                    .body(Map.of(
-                            "success", false,
-                            "message", "Farmer ID and Owner ID are required"
-                    ));
+        if (ownerId == null) {
+            return ResponseEntity.badRequest().body(Map.of(
+                    "success", false,
+                    "message", "Owner ID is required"
+            ));
         }
 
-        return ResponseEntity.status(HttpStatus.OK)
-                .body(chatService.createConversation(
-                        farmerId, ownerId
-                ));
-    }
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
 
-    // Get all conversations
-    @GetMapping("/conversations")
-    public ResponseEntity<?> getConversations(
-            @RequestParam Long userId) {
+        if (authentication == null ||
+                !(authentication.getPrincipal() instanceof Long)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
+                    "success", false,
+                    "message", "Please login again"
+            ));
+        }
+
+        Long farmerId = (Long) authentication.getPrincipal();
 
         return ResponseEntity.ok(
-                chatService.getConversations(userId)
+                chatService.createConversation(farmerId, ownerId)
         );
     }
 
-    // Get conversation messages
+    @GetMapping("/conversations")
+    public ResponseEntity<?> getConversations() {
+
+        Authentication authentication =
+                SecurityContextHolder.getContext().getAuthentication();
+
+        if (authentication == null ||
+                !(authentication.getPrincipal() instanceof Long)) {
+
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of(
+                            "success", false,
+                            "message", "User is not authenticated"
+                    ));
+        }
+
+        Long userId = (Long) authentication.getPrincipal();
+
+        return ResponseEntity.ok(chatService.getConversations(userId));
+    }
+
     @GetMapping("/conversations/{conversationId}/messages")
     public ResponseEntity<?> getMessages(
             @PathVariable Long conversationId) {
 
         return ResponseEntity.ok(
-                chatService.getMessages(conversationId)
+                chatService.getMessages(conversationId, getCurrentUserId())
         );
     }
 
-    // Send message
     @PostMapping("/conversations/{conversationId}/messages")
     public ResponseEntity<?> sendMessage(
             @PathVariable Long conversationId,
-            @RequestBody Map<String, Object> request) {
+            @RequestBody Map<String, String> request) {
 
-        Long senderId = Long.valueOf(
-                request.get("senderId").toString()
-        );
+        String message = request.get("message");
 
-        String message = (String) request.get("message");
-
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(chatService.sendMessage(
+        return ResponseEntity.status(201).body(
+                chatService.sendMessage(
                         conversationId,
-                        senderId,
+                        getCurrentUserId(),
                         message
-                ));
+                )
+        );
     }
 
-    // Mark message as read
     @PutMapping("/messages/{messageId}/read")
     public ResponseEntity<?> markMessageRead(
             @PathVariable Long messageId) {
 
         return ResponseEntity.ok(
-                chatService.markMessageRead(messageId)
+                chatService.markMessageRead(
+                        messageId,
+                        getCurrentUserId()
+                )
         );
     }
 }

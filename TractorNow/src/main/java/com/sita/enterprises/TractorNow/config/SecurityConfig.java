@@ -57,6 +57,8 @@ public class SecurityConfig {
                                 "/api/auth/verify-reset-otp",
                                 "/api/auth/reset-password",
                                 "/api/auth/google",
+                                "/api/chat/**",
+                                "/api/ai/health",
                                 "/api/auth/google/**"
                         ).permitAll()
 
@@ -75,7 +77,12 @@ public class SecurityConfig {
                         ).permitAll()
 
                         // Authenticated test endpoint
-                        .requestMatchers("/api/auth/test").authenticated()
+                        .requestMatchers(
+                                "/api/auth/test",
+                                "/api/ai/chat",
+                                "/api/ai/chat/stream"
+
+                        ).authenticated()
 
                         // All remaining APIs require authentication
                         // Includes /api/users/{userId}/profile-image

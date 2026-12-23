@@ -1,11 +1,7 @@
 
-import React, {
-  useState,
-  useEffect,
-  useRef,
-} from "react";
+import React, { useState, useEffect, useRef } from "react";
 
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useLanguage } from "../../context/LanguageContext";
 
 import {
@@ -20,41 +16,38 @@ const Chat = () => {
   const navigate = useNavigate();
   const { t } = useLanguage();
 
-  const user = JSON.parse(
-    localStorage.getItem("user") || "{}"
-  );
+  const [searchParams] = useSearchParams();
 
+  const initialConversationId = searchParams.get("conversationId");
+
+  const user = JSON.parse(localStorage.getItem("user") || "{}");
   const userId = user.id;
 
+  // States
   const [conversations, setConversations] = useState([]);
-  const [selectedConversation, setSelectedConversation] =
-    useState(null);
+  const [selectedConversation, setSelectedConversation] = useState(null);
 
   const [messages, setMessages] = useState([]);
   const [message, setMessage] = useState("");
 
   const [loading, setLoading] = useState(true);
-  const [messagesLoading, setMessagesLoading] =
-    useState(false);
+  const [messagesLoading, setMessagesLoading] = useState(false);
 
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
 
   const messagesEndRef = useRef(null);
+  const openedInitialConversationRef = useRef(null);
 
   // Load conversations
   const loadConversations = async () => {
     try {
-      setError("");
+      const data = await getConversations();
 
-      const data = await getConversations(userId);
-
-      setConversations(
-        Array.isArray(data) ? data : []
-      );
-
+      setConversations(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Conversation error:", err);
+
       setError(
         err.response?.data?.message ||
         "Unable to load conversations."
@@ -65,10 +58,7 @@ const Chat = () => {
   };
 
   // Load messages
-  const loadMessages = async (
-    conversationId,
-    showLoader = false
-  ) => {
+  const loadMessages = async (conversationId, showLoader = false) => {
     try {
       if (showLoader) {
         setMessagesLoading(true);
@@ -76,10 +66,7 @@ const Chat = () => {
 
       const data = await getMessages(conversationId);
 
-      setMessages(
-        Array.isArray(data) ? data : []
-      );
-
+      setMessages(Array.isArray(data) ? data : []);
     } catch (err) {
       console.error("Message loading error:", err);
 
@@ -87,12 +74,21 @@ const Chat = () => {
         err.response?.data?.message ||
         "Unable to load messages."
       );
-
     } finally {
       setMessagesLoading(false);
     }
   };
 
+  // Select conversation
+  const openConversation = (conversation) => {
+    setSelectedConversation(conversation);
+    setMessages([]);
+    setError("");
+
+    loadMessages(conversation.id, true);
+  };
+
+  // Initial authentication and conversation loading
   useEffect(() => {
     if (!userId) {
       navigate("/login", { replace: true });
@@ -100,7 +96,6 @@ const Chat = () => {
     }
 
     loadConversations();
-
   }, [userId]);
 
   // Automatically refresh conversations
@@ -112,17 +107,33 @@ const Chat = () => {
     }, 10000);
 
     return () => clearInterval(interval);
-
   }, [userId]);
 
-  // Select conversation
-  const openConversation = (conversation) => {
-    setSelectedConversation(conversation);
-    setError("");
-    loadMessages(conversation.id, true);
-  };
+  // Automatically open conversation from URL
+  useEffect(() => {
+    if (!initialConversationId || conversations.length === 0) {
+      return;
+    }
 
-  // Automatically refresh selected conversation
+    // Avoid reopening the same initial conversation repeatedly
+    if (
+      openedInitialConversationRef.current === initialConversationId
+    ) {
+      return;
+    }
+
+    const conversation = conversations.find(
+      (item) =>
+        Number(item.id) === Number(initialConversationId)
+    );
+
+    if (conversation) {
+      openedInitialConversationRef.current = initialConversationId;
+      openConversation(conversation);
+    }
+  }, [initialConversationId, conversations]);
+
+  // Automatically refresh selected conversation messages
   useEffect(() => {
     if (!selectedConversation?.id) return;
 
@@ -133,7 +144,6 @@ const Chat = () => {
     }, 3000);
 
     return () => clearInterval(interval);
-
   }, [selectedConversation?.id]);
 
   // Scroll to latest message
@@ -159,19 +169,14 @@ const Chat = () => {
 
       const response = await sendMessage(
         selectedConversation.id,
-        userId,
         text
       );
 
-      setMessages((previous) => [
-        ...previous,
-        response,
-      ]);
+      setMessages((previous) => [...previous, response]);
 
       setMessage("");
 
       await loadConversations();
-
     } catch (err) {
       console.error("Send message error:", err);
 
@@ -179,7 +184,6 @@ const Chat = () => {
         err.response?.data?.message ||
         "Unable to send message."
       );
-
     } finally {
       setSending(false);
     }
@@ -187,21 +191,19 @@ const Chat = () => {
 
   // Determine other participant
   const getParticipantName = (conversation) => {
-    return conversation.farmerId === userId
+    return Number(conversation.farmerId) === Number(userId)
       ? conversation.ownerName
       : conversation.farmerName;
   };
 
+  // Format time
   const formatTime = (date) => {
     if (!date) return "";
 
-    return new Date(date).toLocaleTimeString(
-      [],
-      {
-        hour: "2-digit",
-        minute: "2-digit",
-      }
-    );
+    return new Date(date).toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
   };
 
   if (!userId) {
@@ -242,27 +244,26 @@ const Chat = () => {
           ) : conversations.length === 0 ? (
             <div className="chat-empty">
               <span>💬</span>
+
               <h3>No conversations yet</h3>
+
               <p>
-                Contact an equipment owner from
-                the equipment details page to start chatting.
+                Contact an equipment owner from the equipment
+                details page to start chatting.
               </p>
             </div>
           ) : (
-
             conversations.map((conversation) => (
               <button
                 key={conversation.id}
                 className={`conversation-item ${
-                  selectedConversation?.id === conversation.id
+                  Number(selectedConversation?.id) ===
+                  Number(conversation.id)
                     ? "selected"
                     : ""
                 }`}
-                onClick={() =>
-                  openConversation(conversation)
-                }
+                onClick={() => openConversation(conversation)}
               >
-
                 <div className="conversation-avatar">
                   👤
                 </div>
@@ -276,10 +277,8 @@ const Chat = () => {
                     {formatTime(conversation.updatedAt)}
                   </small>
                 </div>
-
               </button>
             ))
-
           )}
 
         </aside>
@@ -298,12 +297,12 @@ const Chat = () => {
 
                 <div>
                   <h3>
-                    {getParticipantName(
-                      selectedConversation
-                    )}
+                    {getParticipantName(selectedConversation)}
                   </h3>
 
-                  <small>Equipment Owner / Farmer</small>
+                  <small>
+                    Equipment Owner / Farmer
+                  </small>
                 </div>
 
               </div>
@@ -316,17 +315,12 @@ const Chat = () => {
                   </p>
                 ) : messages.length === 0 ? (
                   <div className="chat-empty">
-                    <p>
-                      Start your conversation.
-                    </p>
+                    <p>Start your conversation.</p>
                   </div>
                 ) : (
-
                   messages.map((item) => {
-
                     const isMine =
-                      Number(item.senderId) ===
-                      Number(userId);
+                      Number(item.senderId) === Number(userId);
 
                     return (
                       <div
@@ -335,7 +329,6 @@ const Chat = () => {
                           isMine ? "mine" : "theirs"
                         }`}
                       >
-
                         <div className="message-bubble">
 
                           <p>{item.message}</p>
@@ -354,22 +347,20 @@ const Chat = () => {
                           </small>
 
                         </div>
-
                       </div>
                     );
                   })
-
                 )}
 
                 <div ref={messagesEndRef} />
 
               </div>
 
+              {/* Message input */}
               <form
                 className="chat-input-area"
                 onSubmit={handleSendMessage}
               >
-
                 <input
                   type="text"
                   value={message}
@@ -391,12 +382,13 @@ const Chat = () => {
               </form>
 
             </>
-
           ) : (
 
             <div className="chat-placeholder">
               <span>💬</span>
+
               <h3>Select a conversation</h3>
+
               <p>
                 Choose an equipment owner to view messages.
               </p>
@@ -414,7 +406,7 @@ const Chat = () => {
         </div>
       )}
 
-      {/* Existing farmer bottom navigation */}
+      {/* Existing farmer bottom navigation - unchanged */}
       <nav className="bottom-navigation">
 
         <button

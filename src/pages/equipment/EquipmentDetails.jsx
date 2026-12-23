@@ -1,316 +1,268 @@
+
+import React, { useEffect, useState } from "react";
+import axios from "axios";
+
 import { useNavigate, useParams } from "react-router-dom";
 import { useLanguage } from "../../context/LanguageContext";
 
-const equipmentData = [
-  {
-    id: 1,
-    name: "Mahindra 575 DI",
-    translationKey: "equipment.tractor",
-    owner: "Ramesh Kumar",
-    village: "Rampur",
-    district: "Patna",
-    distance: 2.5,
-    price: 900,
-    rating: 4.7,
-    reviews: 28,
-    available: true,
-    operatorAvailable: true,
-    image:
-      "https://images.unsplash.com/photo-1592982537447-6f2a6a0a7b9f?auto=format&fit=crop&w=1200&q=80",
-    description:
-      "Reliable tractor suitable for ploughing, cultivation, transportation and other agricultural activities.",
-    specifications: {
-      brand: "Mahindra",
-      model: "575 DI",
-      horsepower: "45 HP",
-      fuel: "Diesel",
-      transmission: "Manual",
-      drive: "2WD",
-    },
-  },
-  {
-    id: 2,
-    name: "John Deere Rotavator",
-    translationKey: "equipment.rotavator",
-    owner: "Suresh Yadav",
-    village: "Rampur",
-    district: "Patna",
-    distance: 4.2,
-    price: 700,
-    rating: 4.6,
-    reviews: 18,
-    available: true,
-    operatorAvailable: true,
-    image:
-      "https://images.unsplash.com/photo-1625246333195-78d9c38ad449?auto=format&fit=crop&w=1200&q=80",
-    description:
-      "Agricultural rotavator suitable for soil preparation and field cultivation.",
-    specifications: {
-      brand: "John Deere",
-      model: "Rotavator",
-      width: "6 Feet",
-      blades: "42",
-      drive: "Tractor Mounted",
-    },
-  },
-  {
-    id: 3,
-    name: "Farm Trolley",
-    translationKey: "equipment.trolley",
-    owner: "Mohan Singh",
-    village: "Lakshmipur",
-    district: "Patna",
-    distance: 5.8,
-    price: 600,
-    rating: 4.5,
-    reviews: 12,
-    available: true,
-    operatorAvailable: false,
-    image:
-      "https://images.unsplash.com/photo-1530267981375-f0de937f5f13?auto=format&fit=crop&w=1200&q=80",
-    description:
-      "Heavy-duty agricultural trolley for transportation of crops, seeds and farm materials.",
-    specifications: {
-      capacity: "5 Ton",
-      type: "Agricultural Trolley",
-      wheels: "4",
-      usage: "Farm Transportation",
-    },
-  },
-];
+import { createConversation } from "../../services/ChatService";
+
+import "./EquipmentSearch.css";
+
+const API_BASE_URL =
+  import.meta.env.VITE_API_BASE_URL ||
+  "http://localhost:8080/api";
 
 const EquipmentDetails = () => {
-  const { equipmentId } = useParams();
+  const { id } = useParams();
   const navigate = useNavigate();
   const { t } = useLanguage();
 
-  const equipment = equipmentData.find(
-    (item) => item.id === Number(equipmentId)
-  );
+  const [equipment, setEquipment] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [chatLoading, setChatLoading] = useState(false);
 
-  if (!equipment) {
-    return (
-      <div className="equipment-details-page">
-        <div className="equipment-details-empty">
-          <div className="empty-icon">🚜</div>
+  // Fetch equipment from backend
+  useEffect(() => {
+    const fetchEquipment = async () => {
+      try {
+        setLoading(true);
+        setError("");
 
-          <h2>{t("home.noEquipment")}</h2>
+        const token = localStorage.getItem("token");
 
-          <button
-            type="button"
-            className="primary-button"
-            onClick={() => navigate("/equipment/search")}
-          >
-            {t("common.back")}
-          </button>
-        </div>
-      </div>
-    );
-  }
+        const response = await axios.get(
+          `${API_BASE_URL}/equipment/${id}`,
+          {
+            headers: token
+              ? { Authorization: `Bearer ${token}` }
+              : {},
+            withCredentials: true,
+          }
+        );
 
+        setEquipment(response.data);
+      } catch (err) {
+        console.error("Equipment loading error:", err);
+
+        setError(
+          err.response?.data?.message ||
+          "Unable to load equipment details."
+        );
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    if (id) {
+      fetchEquipment();
+    }
+  }, [id]);
+
+  // Start chat with equipment owner
+  const handleChat = async () => {
+    try {
+      if (!equipment?.ownerId) {
+        alert("Equipment owner information is unavailable.");
+        return;
+      }
+
+      const user = JSON.parse(
+        localStorage.getItem("user") || "{}"
+      );
+
+      if (Number(user.id) === Number(equipment.ownerId)) {
+        alert("You cannot start a conversation with yourself.");
+        return;
+      }
+
+      setChatLoading(true);
+
+      const conversation = await createConversation(
+        equipment.ownerId
+      );
+
+      navigate(`/chat?conversationId=${conversation.id}`);
+    } catch (err) {
+      console.error("Chat creation error:", err);
+
+      alert(
+        err.response?.data?.message ||
+        "Unable to start conversation. Please try again."
+      );
+    } finally {
+      setChatLoading(false);
+    }
+  };
+
+  // Book equipment
   const handleBooking = () => {
     navigate(`/booking/${equipment.id}`);
   };
 
-  const handleChat = () => {
-    navigate(`/chat/owner/${equipment.id}`);
-  };
+  if (loading) {
+    return (
+      <div className="equipment-details-loading">
+        Loading equipment details...
+      </div>
+    );
+  }
+
+  if (error || !equipment) {
+    return (
+      <div className="equipment-details-error">
+        <h3>Equipment not found</h3>
+        <p>{error || "This equipment is unavailable."}</p>
+
+        <button onClick={() => navigate("/equipment/search")}>
+          Back to Search
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="equipment-details-page">
-      <div className="equipment-details-container">
-        {/* Back */}
+
+      {/* Header */}
+      <header className="equipment-details-header">
         <button
-          type="button"
-          className="back-button"
           onClick={() => navigate(-1)}
+          className="back-button"
         >
-          ← {t("common.back")}
+          ← Back
         </button>
 
-        <div className="equipment-details-card">
-          {/* Image */}
-          <div className="equipment-details-image-section">
-            <img
-              src={equipment.image}
-              alt={equipment.name}
-              className="equipment-details-image"
-            />
+        <h2>Equipment Details</h2>
+      </header>
 
-            <div
-              className={`equipment-availability-badge ${
-                equipment.available
-                  ? "available"
-                  : "unavailable"
-              }`}
-            >
-              {equipment.available
-                ? t("equipment.availableNow")
-                : t("equipment.currentlyBooked")}
+      <main className="equipment-details-container">
+
+        {/* Equipment image */}
+        <div className="equipment-details-image">
+          {equipment.imageUrl ? (
+            <img
+              src={equipment.imageUrl}
+              alt={equipment.name}
+            />
+          ) : (
+            <div className="equipment-image-placeholder">
+              🚜
             </div>
+          )}
+        </div>
+
+        {/* Equipment information */}
+        <section className="equipment-details-info">
+
+          <div className="equipment-title-row">
+            <div>
+              <h1>{equipment.name}</h1>
+
+              <p className="equipment-type">
+                {equipment.type?.replaceAll("_", " ")}
+              </p>
+            </div>
+
+            <span
+              className={
+                equipment.available
+                  ? "equipment-available"
+                  : "equipment-unavailable"
+              }
+            >
+              {equipment.available ? "Available" : "Unavailable"}
+            </span>
           </div>
 
-          {/* Information */}
-          <div className="equipment-details-content">
-            <div className="equipment-details-header">
-              <div>
-                <span className="equipment-type-label">
-                  {t(equipment.translationKey)}
-                </span>
+          <h2 className="equipment-price">
+            ₹{equipment.pricePerHour}
+            <small> / hour</small>
+          </h2>
 
-                <h1>{equipment.name}</h1>
-              </div>
+          <div className="equipment-location">
+            <span>📍</span>
 
-              <div className="equipment-rating">
-                ⭐ {equipment.rating}
-                <span>
-                  ({equipment.reviews} {t("equipment.reviews")})
-                </span>
-              </div>
+            <p>
+              {[
+                equipment.village,
+                equipment.district,
+                equipment.state,
+              ]
+                .filter(Boolean)
+                .join(", ")}
+            </p>
+          </div>
+
+          <div className="equipment-description">
+            <h3>Description</h3>
+
+            <p>
+              {equipment.description || "No description available."}
+            </p>
+          </div>
+
+          {/* Specifications */}
+          <div className="equipment-specifications">
+            <h3>Specifications</h3>
+
+            <div className="specification-item">
+              <span>Equipment Type</span>
+              <strong>{equipment.type}</strong>
             </div>
 
-            {/* Owner */}
-            <div className="owner-info-card">
-              <div className="owner-avatar">
-                {equipment.owner.charAt(0)}
-              </div>
-
-              <div className="owner-info">
-                <span>{t("equipment.owner")}</span>
-                <strong>{equipment.owner}</strong>
-              </div>
-
-              <button
-                type="button"
-                className="chat-owner-button"
-                onClick={handleChat}
-              >
-                💬 {t("chat.startChat")}
-              </button>
-            </div>
-
-            {/* Location */}
-            <div className="equipment-location-card">
-              <div className="detail-icon">📍</div>
-
-              <div>
-                <span>{t("location.location")}</span>
-
-                <strong>
-                  {equipment.village}, {equipment.district}
-                </strong>
-
-                <small>
-                  {equipment.distance}{" "}
-                  {t("location.kilometer")}{" "}
-                  {t("location.nearby")}
-                </small>
-              </div>
-            </div>
-
-            {/* Price */}
-            <div className="equipment-price-section">
-              <span>{t("equipment.price")}</span>
-
+            <div className="specification-item">
+              <span>Operator Available</span>
               <strong>
-                ₹{equipment.price}
-                <small>{t("equipment.pricePerHour")}</small>
+                {equipment.operatorAvailable ? "Yes" : "No"}
               </strong>
             </div>
 
-            {/* Operator */}
-            <div className="equipment-feature-grid">
-              <div className="equipment-feature">
-                <span>👨‍🌾</span>
-
-                <div>
-                  <small>
-                    {t("equipment.operator")}
-                  </small>
-
-                  <strong>
-                    {equipment.operatorAvailable
-                      ? t("equipment.operatorAvailable")
-                      : t("equipment.operatorRequired")}
-                  </strong>
-                </div>
-              </div>
-
-              <div className="equipment-feature">
-                <span>📍</span>
-
-                <div>
-                  <small>
-                    {t("location.distance")}
-                  </small>
-
-                  <strong>
-                    {equipment.distance}{" "}
-                    {t("location.kilometer")}
-                  </strong>
-                </div>
-              </div>
-            </div>
-
-            {/* Description */}
-            <section className="equipment-section">
-              <h2>
-                {t("equipment.description")}
-              </h2>
-
-              <p>{equipment.description}</p>
-            </section>
-
-            {/* Specifications */}
-            <section className="equipment-section">
-              <h2>
-                {t("equipment.specifications")}
-              </h2>
-
-              <div className="specifications-grid">
-                {Object.entries(
-                  equipment.specifications
-                ).map(([key, value]) => (
-                  <div
-                    className="specification-item"
-                    key={key}
-                  >
-                    <span>
-                      {key
-                        .replace(/([A-Z])/g, " $1")
-                        .replace(/^./, (char) =>
-                          char.toUpperCase()
-                        )}
-                    </span>
-
-                    <strong>{value}</strong>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            {/* Actions */}
-            <div className="equipment-details-actions">
-              <button
-                type="button"
-                className="secondary-action-button"
-                onClick={handleChat}
-              >
-                💬 {t("chat.startChat")}
-              </button>
-
-              <button
-                type="button"
-                className="primary-action-button"
-                onClick={handleBooking}
-                disabled={!equipment.available}
-              >
-                🚜 {t("common.viewBook")}
-              </button>
+            <div className="specification-item">
+              <span>Availability</span>
+              <strong>
+                {equipment.available ? "Available" : "Unavailable"}
+              </strong>
             </div>
           </div>
-        </div>
-      </div>
+
+          {/* Owner information */}
+          <div className="equipment-owner-card">
+            <div className="owner-avatar">
+              👤
+            </div>
+
+            <div className="owner-information">
+              <h3>{equipment.ownerName || "Equipment Owner"}</h3>
+              <p>Equipment Owner</p>
+            </div>
+
+            <button
+              className="chat-owner-button"
+              onClick={handleChat}
+              disabled={chatLoading || !equipment.available}
+            >
+              {chatLoading ? "Opening..." : "💬 Chat with Owner"}
+            </button>
+          </div>
+
+          {/* Actions */}
+          <div className="equipment-details-actions">
+
+            <button
+              className="book-equipment-button"
+              onClick={handleBooking}
+              disabled={!equipment.available}
+            >
+              Book Equipment
+            </button>
+
+          </div>
+
+        </section>
+
+      </main>
     </div>
   );
 };

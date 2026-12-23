@@ -505,6 +505,10 @@ public class EquipmentServiceImpl implements EquipmentService {
                 equipment.getImageUrl()
         );
 
+        response.put("rating", equipment.getRating());
+        response.put("reviewCount", equipment.getReviewCount());
+        response.put("active", equipment.getActive());
+
         if (equipment.getOwner() != null) {
 
             response.put(
@@ -526,20 +530,28 @@ public class EquipmentServiceImpl implements EquipmentService {
             String sortBy
     ) {
 
-        if (sortBy == null) {
+        if (sortBy == null || sortBy.isBlank()) {
             return;
         }
 
-        switch (sortBy.toLowerCase()) {
+        switch (sortBy.toLowerCase().trim()) {
 
             case "nearest":
                 result.sort(
                         Comparator.comparingDouble(
-                                e -> getDouble(
-                                        e.get("distance"),
-                                        Double.MAX_VALUE
-                                )
+                                (Map<String, Object> e) ->
+                                        getDouble(e.get("distance"), Double.MAX_VALUE)
                         )
+                );
+                break;
+
+            case "highest_rated":
+            case "highestrated":
+                result.sort(
+                        Comparator.comparingDouble(
+                                (Map<String, Object> e) ->
+                                        getDouble(e.get("rating"), Double.MIN_VALUE)
+                        ).reversed()
                 );
                 break;
 
@@ -548,10 +560,8 @@ public class EquipmentServiceImpl implements EquipmentService {
             case "price_low":
                 result.sort(
                         Comparator.comparingDouble(
-                                e -> getDouble(
-                                        e.get("pricePerHour"),
-                                        Double.MAX_VALUE
-                                )
+                                (Map<String, Object> e) ->
+                                        getDouble(e.get("pricePerHour"), Double.MAX_VALUE)
                         )
                 );
                 break;
@@ -561,11 +571,9 @@ public class EquipmentServiceImpl implements EquipmentService {
             case "price_high":
                 result.sort(
                         Comparator.comparingDouble(
-                                e -> getDouble(
-                                        e.get("pricePerHour"),
-                                        0
-                                )
-                        )
+                                (Map<String, Object> e) ->
+                                        getDouble(e.get("pricePerHour"), 0.0)
+                        ).reversed()
                 );
                 break;
 

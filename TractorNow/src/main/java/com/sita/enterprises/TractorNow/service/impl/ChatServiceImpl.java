@@ -19,6 +19,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.NoSuchElementException;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -92,21 +94,53 @@ public class ChatServiceImpl implements ChatService {
     // GET ALL USER CONVERSATIONS
     // ==========================================
 
+//    @Override
+//    @Transactional(readOnly = true)
+//    public Object getConversations(Long userId) {
+//
+//        validateId(userId, "User ID");
+//
+//        findUser(userId);
+//
+//        return conversationRepository
+//                .findByFarmerIdOrOwnerId(userId, userId)
+//                .stream()
+//                .map(this::toConversationResponse)
+//                .toList();
+//    }
+
     @Override
     @Transactional(readOnly = true)
     public Object getConversations(Long userId) {
 
         validateId(userId, "User ID");
 
-        findUser(userId);
+        User user = findUser(userId);
 
-        return conversationRepository
-                .findByFarmerIdOrOwnerId(userId, userId)
-                .stream()
+        System.out.println("========== CHAT DEBUG ==========");
+        System.out.println("Logged-in User ID: " + user.getId());
+        System.out.println("Logged-in User Name: " + user.getFullName());
+        System.out.println("Logged-in User Role: " + user.getRole());
+
+        var conversations =
+                conversationRepository.findByFarmerIdOrOwnerId(userId, userId);
+
+        System.out.println("Conversations Found: " + conversations.size());
+
+        conversations.forEach(conversation -> {
+            System.out.println(
+                    "Conversation ID: " + conversation.getId()
+                            + " | Farmer ID: " + conversation.getFarmer().getId()
+                            + " | Owner ID: " + conversation.getOwner().getId()
+            );
+        });
+
+        System.out.println("================================");
+
+        return conversations.stream()
                 .map(this::toConversationResponse)
                 .toList();
     }
-
     // ==========================================
     // GET CONVERSATION MESSAGES
     // ==========================================
@@ -212,26 +246,56 @@ public class ChatServiceImpl implements ChatService {
     // MARK MESSAGE AS READ
     // ==========================================
 
+
     @Override
-    public Object markMessageRead(Long messageId) {
+    public Object getMessages(Long conversationId, Long userId) {
 
-        validateId(messageId, "Message ID");
+        Conversation conversation = conversationRepository
+                .findById(conversationId)
+                .orElseThrow(() ->
+                        new NoSuchElementException("Conversation not found"));
 
-        Message message =
-                messageRepository
-                        .findById(messageId)
-                        .orElseThrow(() ->
-                                new IllegalArgumentException(
-                                        "Message not found"
-                                )
-                        );
+        if (!conversation.getFarmer().getId().equals(userId)
+                && !conversation.getOwner().getId().equals(userId)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "You are not a participant in this conversation"
+            );
+        }
+
+        return messageRepository
+                .findByConversationIdOrderByCreatedAtAsc(conversationId)
+                .stream()
+                .map(this::toMessageResponse)
+                .collect(Collectors.toList());
+    }
+
+
+
+    @Override
+    public Object markMessageRead(Long messageId, Long userId) {
+
+        Message message = messageRepository.findById(messageId)
+                .orElseThrow(() ->
+                        new NoSuchElementException("Message not found"));
+
+        Conversation conversation = message.getConversation();
+
+        if (!conversation.getFarmer().getId().equals(userId)
+                && !conversation.getOwner().getId().equals(userId)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "You are not a participant"
+            );
+        }
+
+        if (message.getSender().getId().equals(userId)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "You cannot mark your own message as read"
+            );
+        }
 
         message.setStatus(MessageStatus.READ);
 
-        Message updatedMessage =
-                messageRepository.save(message);
-
-        return toMessageResponse(updatedMessage);
+        return toMessageResponse(messageRepository.save(message));
     }
 
     // ==========================================

@@ -1,14 +1,14 @@
 
 import React from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import Swal from "sweetalert2";
 import "./OwnerDashboard.css";
 
 const OwnerDashboard = () => {
   const navigate = useNavigate();
+  const location = useLocation();
 
   const user = JSON.parse(localStorage.getItem("user") || "{}");
-
   const ownerName = user.fullName || user.name || "Equipment Owner";
 
   const handleLogout = async () => {
@@ -25,7 +25,6 @@ const OwnerDashboard = () => {
     if (result.isConfirmed) {
       localStorage.removeItem("token");
       localStorage.removeItem("user");
-
       navigate("/login", { replace: true });
     }
   };
@@ -35,16 +34,15 @@ const OwnerDashboard = () => {
     { icon: "🚜", label: "My Equipment", path: "/owner/equipment" },
     { icon: "➕", label: "Add Equipment", path: "/owner/equipment/add" },
     { icon: "📅", label: "Bookings", path: "/owner/bookings" },
+    { icon: "💬", label: "Chat", path: "/owner/chat" },
     { icon: "💰", label: "Earnings", path: "/owner/earnings" },
     { icon: "👤", label: "My Profile", path: "/owner/profile" },
   ];
 
   return (
     <div className="owner-dashboard">
-
       {/* SIDEBAR */}
       <aside className="owner-sidebar">
-
         <div className="owner-brand">
           <span className="owner-brand-icon">🚜</span>
           <span>TractorNow</span>
@@ -66,7 +64,7 @@ const OwnerDashboard = () => {
             <button
               key={item.label}
               className={`owner-menu-item ${
-                item.label === "Dashboard" ? "active" : ""
+                location.pathname === item.path ? "active" : ""
               }`}
               onClick={() => navigate(item.path)}
             >
@@ -76,18 +74,13 @@ const OwnerDashboard = () => {
           ))}
         </nav>
 
-        <button
-          className="owner-logout"
-          onClick={handleLogout}
-        >
+        <button className="owner-logout" onClick={handleLogout}>
           🚪 Logout
         </button>
-
       </aside>
 
       {/* MAIN CONTENT */}
       <main className="owner-main">
-
         <header className="owner-header">
           <div>
             <h1>Owner Dashboard</h1>
@@ -96,7 +89,6 @@ const OwnerDashboard = () => {
 
           <div className="owner-header-right">
             <span className="owner-status">● Owner Account</span>
-
             <div className="owner-header-avatar">
               {ownerName.charAt(0).toUpperCase()}
             </div>
@@ -111,16 +103,12 @@ const OwnerDashboard = () => {
               business with TractorNow.
             </p>
 
-            <button
-              onClick={() => navigate("/owner/equipment/add")}
-            >
+            <button onClick={() => navigate("/owner/equipment/add")}>
               + Add Your Equipment
             </button>
           </div>
 
-          <div className="owner-welcome-image">
-            🚜
-          </div>
+          <div className="owner-welcome-image">🚜</div>
         </section>
 
         {/* OVERVIEW CARDS */}
@@ -128,7 +116,6 @@ const OwnerDashboard = () => {
           <h2>Business Overview</h2>
 
           <div className="owner-stats-grid">
-
             <div className="owner-stat-card">
               <div className="owner-stat-icon green">🚜</div>
               <div>
@@ -164,7 +151,6 @@ const OwnerDashboard = () => {
                 <small>Connect payment API to load</small>
               </div>
             </div>
-
           </div>
         </section>
 
@@ -173,7 +159,6 @@ const OwnerDashboard = () => {
           <h2>Quick Actions</h2>
 
           <div className="owner-actions-grid">
-
             <button
               className="owner-action-card"
               onClick={() => navigate("/owner/equipment/add")}
@@ -203,20 +188,27 @@ const OwnerDashboard = () => {
 
             <button
               className="owner-action-card"
+              onClick={() => navigate("/owner/chat")}
+            >
+              <span>💬</span>
+              <h3>Messages</h3>
+              <p>Read farmer messages and reply to customers.</p>
+            </button>
+
+            <button
+              className="owner-action-card"
               onClick={() => navigate("/owner/profile")}
             >
               <span>👤</span>
               <h3>Update Profile</h3>
               <p>Manage your account information.</p>
             </button>
-
           </div>
         </section>
 
         <footer className="owner-footer">
           © {new Date().getFullYear()} TractorNow. All rights reserved.
         </footer>
-
       </main>
     </div>
   );

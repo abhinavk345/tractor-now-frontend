@@ -23,29 +23,19 @@ chatApi.interceptors.request.use((config) => {
   return config;
 });
 
-// Get farmer/owner conversations
-export const getConversations = async (userId) => {
-  const response = await chatApi.get("/conversations", {
-    params: { userId },
+export const getConversations = async () => {
+  const response = await chatApi.get("/conversations");
+  return response.data;
+};
+
+export const createConversation = async (ownerId) => {
+  const response = await chatApi.post("/conversations", {
+    ownerId,
   });
 
   return response.data;
 };
 
-// Create conversation
-export const createConversation = async (
-  farmerId,
-  ownerId
-) => {
-  const response = await chatApi.post(
-    "/conversations",
-    { farmerId, ownerId }
-  );
-
-  return response.data;
-};
-
-// Get messages
 export const getMessages = async (conversationId) => {
   const response = await chatApi.get(
     `/conversations/${conversationId}/messages`
@@ -54,21 +44,15 @@ export const getMessages = async (conversationId) => {
   return response.data;
 };
 
-// Send message
-export const sendMessage = async (
-  conversationId,
-  senderId,
-  message
-) => {
+export const sendMessage = async (conversationId, message) => {
   const response = await chatApi.post(
     `/conversations/${conversationId}/messages`,
-    { senderId, message }
+    { message }
   );
 
   return response.data;
 };
 
-// Mark message read
 export const markMessageRead = async (messageId) => {
   const response = await chatApi.put(
     `/messages/${messageId}/read`
