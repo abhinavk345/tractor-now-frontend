@@ -626,3 +626,243 @@
     animation: none;
   }
 }
+
+/* =====================================
+   DRAGGABLE FLOATING AI SUPPORT BUTTON
+===================================== */
+
+.ai-floating-button {
+  position: fixed !important;
+  z-index: 10000;
+
+  width: 65px;
+  height: 65px;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  padding: 5px;
+  border: none;
+  border-radius: 50%;
+
+  background: #ffffff;
+
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.25);
+
+  transition: box-shadow 0.2s ease;
+}
+
+/* While dragging */
+.ai-floating-button.ai-button-dragging {
+  cursor: grabbing;
+  animation: none;
+  box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
+  transition: none;
+}
+
+/* AI Image */
+.ai-floating-button img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 50%;
+  pointer-events: none;
+  user-select: none;
+}
+
+/* Need Help Tooltip */
+.ai-help-tooltip {
+  position: absolute;
+
+  right: 75px;
+  top: 50%;
+
+  transform: translateY(-50%);
+
+  background: #198754;
+  color: #ffffff;
+
+  padding: 9px 15px;
+  border-radius: 20px;
+
+  font-size: 13px;
+  font-weight: 700;
+
+  white-space: nowrap;
+
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+
+  pointer-events: none;
+}
+
+/* Online Indicator */
+.ai-online-dot {
+  position: absolute;
+
+  right: 2px;
+  bottom: 2px;
+
+  width: 13px;
+  height: 13px;
+
+  background: #22c55e;
+  border: 2px solid #ffffff;
+
+  border-radius: 50%;
+}
+
+/* Pulsating Effect */
+.ai-floating-button:not(.ai-button-dragging) {
+  animation: aiFloatingPulse 1.8s infinite;
+}
+
+@keyframes aiFloatingPulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(25, 135, 84, 0.5);
+  }
+
+  70% {
+    box-shadow: 0 0 0 15px rgba(25, 135, 84, 0);
+  }
+
+  100% {
+    box-shadow: 0 0 0 0 rgba(25, 135, 84, 0);
+  }
+}
+
+/* Mobile */
+@media (max-width: 576px) {
+  .ai-floating-button {
+    width: 58px;
+    height: 58px;
+  }
+
+  .ai-help-tooltip {
+    right: 65px;
+    font-size: 12px;
+    padding: 8px 12px;
+  }
+}
+
+
+/* =====================================
+   AI CHAT WINDOW RESIZING
+===================================== */
+
+.ai-chat-window {
+  position: fixed !important;
+
+  right: 20px;
+  bottom: 20px;
+
+  width: 420px;
+  height: 600px;
+
+  min-width: 320px;
+  min-height: 400px;
+
+  max-width: calc(100vw - 20px);
+  max-height: calc(100vh - 20px);
+
+  display: flex;
+  flex-direction: column;
+
+  overflow: hidden;
+
+  box-sizing: border-box;
+
+  z-index: 9998;
+
+  border-radius: 15px;
+
+  background: #ffffff;
+
+  box-shadow: 0 8px 35px rgba(0, 0, 0, 0.25);
+}
+
+/* Disable transitions while resizing */
+.ai-chat-window.ai-chat-resizing {
+  transition: none !important;
+  user-select: none;
+}
+
+/* Resize Handle */
+.ai-chat-resize-handle {
+  position: absolute;
+
+  top: 0;
+  left: 0;
+
+  width: 25px;
+  height: 25px;
+
+  z-index: 10001;
+
+  cursor: nwse-resize;
+  touch-action: none;
+
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+
+  padding: 5px;
+
+  box-sizing: border-box;
+}
+
+/* Resize indicator */
+.ai-chat-resize-handle span {
+  display: block;
+
+  width: 10px;
+  height: 10px;
+
+  border-top: 3px solid #198754;
+  border-left: 3px solid #198754;
+
+  border-radius: 2px;
+}
+
+.ai-chat-resize-handle:hover {
+  background: rgba(25, 135, 84, 0.08);
+}
+
+/* Keep chat sections within resized window */
+.ai-chat-header {
+  flex-shrink: 0;
+}
+
+.ai-chat-body {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.ai-message-area {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.ai-chat-footer,
+.ai-chat-bottom {
+  flex-shrink: 0;
+}
+
+/* Mobile */
+@media (max-width: 576px) {
+  .ai-chat-window {
+    right: 5px !important;
+    bottom: 5px !important;
+
+    min-width: 290px;
+    min-height: 350px;
+
+    max-width: calc(100vw - 10px);
+    max-height: calc(100vh - 10px);
+  }
+}

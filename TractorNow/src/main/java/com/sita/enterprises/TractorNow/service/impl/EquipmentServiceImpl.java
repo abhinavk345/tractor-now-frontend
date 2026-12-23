@@ -9,6 +9,7 @@ import com.sita.enterprises.TractorNow.repository.EquipmentRepository;
 import com.sita.enterprises.TractorNow.repository.UserRepository;
 import com.sita.enterprises.TractorNow.service.EquipmentService;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -381,12 +382,6 @@ public class EquipmentServiceImpl implements EquipmentService {
     @Transactional(readOnly = true)
     public Object getOwnerEquipment(Long ownerId) {
 
-        userRepository.findById(ownerId)
-                .orElseThrow(() ->
-                        new NoSuchElementException(
-                                "Owner not found"
-                        ));
-
         return equipmentRepository
                 .findByOwnerIdAndActiveTrue(ownerId)
                 .stream()
@@ -445,6 +440,37 @@ public class EquipmentServiceImpl implements EquipmentService {
         }
     }
 
+
+    @Override
+    public Object update(
+            Long id,
+            EquipmentRequest request,
+            Long loggedInUserId
+    ) {
+
+        Equipment equipment = equipmentRepository.findById(id)
+                .orElseThrow(() ->
+                        new NoSuchElementException("Equipment not found")
+                );
+
+        // Verify that the logged-in user owns this equipment.
+        if (equipment.getOwner() == null ||
+                !equipment.getOwner().getId().equals(loggedInUserId)) {
+            throw new SecurityException(
+                    "You are not authorized to update this equipment"
+            );
+        }
+
+        validateEquipmentRequest(request);
+
+        mapRequestToEntity(request, equipment);
+
+        Equipment saved = equipmentRepository.save(equipment);
+
+        return toResponse(saved);
+    }
+
+    
     private Map<String, Object> toResponse(
             Equipment equipment
     ) {

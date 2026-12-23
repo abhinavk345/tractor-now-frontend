@@ -3,21 +3,39 @@ import axios from "axios";
 
 const API_BASE_URL = "http://localhost:8080/api";
 
-// Common Axios instance
+// ======================================
+// COMMON AXIOS INSTANCE
+// ======================================
+
 const api = axios.create({
   baseURL: API_BASE_URL,
-  headers: {
-    "Content-Type": "application/json",
-  },
   withCredentials: true,
 });
 
+// ======================================
+// REQUEST INTERCEPTOR
+// ======================================
+
 api.interceptors.request.use(
   (config) => {
+    // JWT authentication
     const token = localStorage.getItem("token");
 
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+    }
+
+    // Handle FormData separately
+    if (config.data instanceof FormData) {
+      // Remove JSON Content-Type.
+      // Browser/Axios will automatically generate:
+      // multipart/form-data; boundary=...
+      delete config.headers["Content-Type"];
+      delete config.headers["content-type"];
+
+    } else if (config.data !== undefined && config.data !== null) {
+      // JSON requests
+      config.headers["Content-Type"] = "application/json";
     }
 
     return config;
@@ -25,7 +43,10 @@ api.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
-// Common error handler
+// ======================================
+// COMMON ERROR HANDLER
+// ======================================
+
 const handleApiError = (error, defaultMessage) => {
   console.error("API Error:", error);
 
@@ -116,9 +137,6 @@ export const verifyPasswordResetOtp = async (data) => {
       }
     );
 
-    // Backend sets the HttpOnly reset-token cookie.
-    // Do not store the token in localStorage or React state.
-
     return response.data;
   } catch (error) {
     throw handleApiError(error, "Invalid or expired OTP.");
@@ -185,5 +203,3 @@ export const registerEquipmentOwner = async (ownerData) => {
 };
 
 export default api;
-
- 

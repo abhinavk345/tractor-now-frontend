@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 import "./FarmerHome.css";
 import { useLanguage } from "../../context/LanguageContext";
 import { getEquipmentCategories } from "../../services/AuthService";
-import Footer from "../pages/Footer.jsx";
+
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api";
 
@@ -118,6 +118,15 @@ const FarmerHome = () => {
     setSearchText(categoryName || "");
     focusHomeSearch();
   };
+
+  const getStoredUser = () => {
+    try {
+      return JSON.parse(localStorage.getItem("user") || "null");
+    } catch {
+      return null;
+    }
+  };
+  const user = getStoredUser();
 
   const searchSuggestions = nearbyEquipment.filter((item) => {
     const query = searchText.trim().toLowerCase();
@@ -323,10 +332,10 @@ const FarmerHome = () => {
         <div className="header-actions">
           <button
             type="button"
-            className="icon-button"
+            className="notification-button"
             onClick={() => navigate("/notifications")}
-            aria-label={t("profile.notifications")}
-            title={t("profile.notifications")}
+            aria-label="Notifications"
+            title="Notifications"
           >
             🔔
           </button>
@@ -338,7 +347,15 @@ const FarmerHome = () => {
             aria-label={t("profile.profile")}
             title={t("profile.profile")}
           >
-            👨‍🌾
+            {user?.profileImage ? (
+              <img
+                src={user.profileImage}
+                alt="Profile"
+                className="home-profile-image"
+              />
+            ) : (
+              <span className="profile-fallback-icon">👨‍🌾</span>
+            )}
           </button>
         </div>
       </header>
@@ -700,11 +717,60 @@ const FarmerHome = () => {
 
       {/* ================= BOTTOM NAVIGATION ================= */}
 
-      <Footer
-        t={t}
-        setSearchText={setSearchText}
-        focusHomeSearch={focusHomeSearch}
-      />
+      <nav className="bottom-navigation">
+        <button
+          type="button"
+          className="bottom-nav-item active"
+          onClick={() => navigate("/farmer/home")}
+        >
+          <span>🏠</span>
+
+          <small>{t("navigation.home")}</small>
+        </button>
+
+        <button
+          type="button"
+          className="bottom-nav-item"
+          onClick={() => {
+            setSearchText("");
+            focusHomeSearch();
+          }}
+        >
+          <span>🔍</span>
+
+          <small>{t("navigation.search")}</small>
+        </button>
+
+        <button
+          type="button"
+          className="bottom-nav-item"
+          onClick={() => navigate("/bookings")}
+        >
+          <span>📅</span>
+
+          <small>{t("navigation.bookings")}</small>
+        </button>
+
+        <button
+          type="button"
+          className="bottom-nav-item"
+          onClick={() => navigate("/chat")}
+        >
+          <span>💬</span>
+
+          <small>{t("navigation.chat")}</small>
+        </button>
+
+        <button
+          type="button"
+          className="bottom-nav-item"
+          onClick={() => navigate("/farmer/profile")}
+        >
+          <span>👤</span>
+
+          <small>{t("navigation.profile")}</small>
+        </button>
+      </nav>
     </div>
   );
 };

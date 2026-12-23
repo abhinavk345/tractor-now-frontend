@@ -38,16 +38,18 @@ public class SecurityConfig {
                 // Enable CORS
                 .cors(Customizer.withDefaults())
 
-                // Disable CSRF for REST APIs using JWT
+                // Disable CSRF for JWT-based REST APIs
                 .csrf(AbstractHttpConfigurer::disable)
 
-                // Authorization configuration
+                // Authorization rules
                 .authorizeHttpRequests(auth -> auth
 
                         // Allow CORS preflight requests
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
-                        // Public authentication endpoints
+                        // -----------------------------------------
+                        // PUBLIC AUTHENTICATION ENDPOINTS
+                        // -----------------------------------------
                         .requestMatchers(
                                 "/api/auth/register",
                                 "/api/auth/register/**",
@@ -57,18 +59,86 @@ public class SecurityConfig {
                                 "/api/auth/verify-reset-otp",
                                 "/api/auth/reset-password",
                                 "/api/auth/google",
-                                "/api/chat/**",
-                                "/api/ai/health",
                                 "/api/auth/google/**"
                         ).permitAll()
 
-                        // Public equipment endpoints
+                        // -----------------------------------------
+                        // PUBLIC AI ENDPOINTS
+                        // -----------------------------------------
                         .requestMatchers(
-                                "/api/equipment/**",
-                                "/api/equipment-category-images"
+                                "/api/chat/**",
+                                "/api/ai/health"
                         ).permitAll()
 
-                        // Static resources
+                        // -----------------------------------------
+                        // PUBLIC EQUIPMENT ENDPOINTS
+                        // Anyone can view equipment
+                        // -----------------------------------------
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/equipment",
+                                "/api/equipment/",
+                                "/uploads/**",
+                                "/api/equipment/**"
+                        ).permitAll()
+
+                        // Public equipment category images
+                        .requestMatchers(
+                                "/api/equipment-category-images",
+                                "/api/equipment-category-images/**"
+                        ).permitAll()
+
+                        // -----------------------------------------
+                        // ADD EQUIPMENT
+                        // Only equipment owners can add equipment
+                        // -----------------------------------------
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/equipment",
+                                "/api/equipment/"
+                        ).hasAuthority("ROLE_EQUIPMENT_OWNER")
+
+                        // -----------------------------------------
+                        // UPDATE EQUIPMENT
+                        // Equipment owners and admins
+                        // -----------------------------------------
+                        .requestMatchers(
+                                HttpMethod.PUT,
+                                "/api/equipment",
+                                "/api/equipment/",
+                                "/api/equipment/**"
+                        ).hasAnyAuthority(
+                                "ROLE_EQUIPMENT_OWNER",
+                                "ROLE_ADMIN"
+                        )
+
+                        .requestMatchers(
+                                HttpMethod.PATCH,
+                                "/api/equipment",
+                                "/api/equipment/",
+                                "/api/equipment/**"
+                        ).hasAnyAuthority(
+                                "ROLE_EQUIPMENT_OWNER",
+                                "ROLE_ADMIN"
+                        )
+
+                        // -----------------------------------------
+                        // DELETE EQUIPMENT
+                        // Equipment owners and admins
+                        // -----------------------------------------
+                        .requestMatchers(
+                                HttpMethod.DELETE,
+                                "/api/equipment",
+                                "/api/equipment/",
+                                "/api/equipment/**"
+                        ).hasAnyAuthority(
+                                "ROLE_EQUIPMENT_OWNER",
+                                "ROLE_ADMIN"
+                        )
+
+                        // -----------------------------------------
+                        // STATIC RESOURCES
+                        // -----------------------------------------
                         .requestMatchers(
                                 "/images/**",
                                 "/css/**",
@@ -76,24 +146,26 @@ public class SecurityConfig {
                                 "/favicon.ico"
                         ).permitAll()
 
-                        // Authenticated test endpoint
+                        // -----------------------------------------
+                        // AUTHENTICATED ENDPOINTS
+                        // -----------------------------------------
                         .requestMatchers(
                                 "/api/auth/test",
                                 "/api/ai/chat",
                                 "/api/ai/chat/stream"
-
                         ).authenticated()
 
-                        // All remaining APIs require authentication
-                        // Includes /api/users/{userId}/profile-image
+                        // All other endpoints require authentication
                         .anyRequest().authenticated()
                 )
 
-                // Disable basic and form login
+                // Disable HTTP Basic authentication
                 .httpBasic(AbstractHttpConfigurer::disable)
+
+                // Disable form login
                 .formLogin(AbstractHttpConfigurer::disable)
 
-                // Register JWT filter
+                // Register JWT authentication filter
                 .addFilterBefore(
                         jwtAuthenticationFilter,
                         UsernamePasswordAuthenticationFilter.class
@@ -102,9 +174,9 @@ public class SecurityConfig {
         return http.build();
     }
 
-    /**
-     * CORS configuration for React frontend.
-     */
+    // -----------------------------------------
+    // CORS CONFIGURATION
+    // -----------------------------------------
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
 
@@ -144,9 +216,9 @@ public class SecurityConfig {
         return source;
     }
 
-    /**
-     * Password encoder.
-     */
+    // -----------------------------------------
+    // PASSWORD ENCODER
+    // -----------------------------------------
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();

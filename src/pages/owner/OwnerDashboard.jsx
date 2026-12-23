@@ -1,4 +1,3 @@
-
 import React from "react";
 import { useNavigate, useLocation } from "react-router-dom";
 import Swal from "sweetalert2";
@@ -99,8 +98,8 @@ const OwnerDashboard = () => {
           <div>
             <h2>Welcome, {ownerName}! 👋</h2>
             <p>
-              Manage your equipment, track bookings and grow your
-              business with TractorNow.
+              Manage your equipment, track bookings and grow your business with
+              TractorNow.
             </p>
 
             <button onClick={() => navigate("/owner/equipment/add")}>
@@ -109,6 +108,46 @@ const OwnerDashboard = () => {
           </div>
 
           <div className="owner-welcome-image">🚜</div>
+        </section>
+
+        {/* EQUIPMENT MANAGEMENT */}
+        <section className="owner-section">
+          <div className="owner-section-header">
+            <div>
+              <h2>Equipment Management</h2>
+              <p>Manage your equipment listings.</p>
+            </div>
+          </div>
+
+          <div className="owner-equipment-actions">
+            {/* MY EQUIPMENT */}
+            <div className="owner-action-card">
+              <div className="owner-action-icon">🚜</div>
+              <h3>My Equipment</h3>
+              <p>View, update and manage all your listed equipment.</p>
+
+              <button
+                type="button"
+                onClick={() => navigate("/owner/equipment")}
+              >
+                View My Equipment →
+              </button>
+            </div>
+
+            {/* ADD EQUIPMENT */}
+            <div className="owner-action-card">
+              <div className="owner-action-icon">➕</div>
+              <h3>Add Equipment</h3>
+              <p>Register new tractors and agricultural machinery.</p>
+
+              <button
+                type="button"
+                onClick={() => navigate("/owner/equipment/add")}
+              >
+                Add New Equipment →
+              </button>
+            </div>
+          </div>
         </section>
 
         {/* OVERVIEW CARDS */}

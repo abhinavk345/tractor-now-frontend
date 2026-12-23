@@ -6,7 +6,11 @@ import com.sita.enterprises.TractorNow.service.EquipmentService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MultipartFile;
+import com.sita.enterprises.TractorNow.service.EquipmentImageStorageService;
 
 @RestController
 @RequestMapping("/api/equipment")
@@ -14,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 public class EquipmentController {
 
     private final EquipmentService equipmentService;
+    private final EquipmentImageStorageService imageStorageService;
 
     @GetMapping
     public ResponseEntity<?> getAll() {
@@ -84,10 +89,18 @@ public class EquipmentController {
         );
     }
 
-    @PostMapping
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<?> create(
-            @Valid @RequestBody
-            EquipmentRequest request) {
+            @Valid @ModelAttribute EquipmentRequest request,
+            @RequestParam(value = "image", required = false)
+            MultipartFile image) {
+
+        if (image != null && !image.isEmpty()) {
+            String imageUrl =
+                    imageStorageService.storeEquipmentImage(image);
+
+            request.setImageUrl(imageUrl);
+        }
 
         return ResponseEntity.ok(
                 equipmentService.create(request)
@@ -97,14 +110,13 @@ public class EquipmentController {
     @PutMapping("/{id}")
     public ResponseEntity<?> update(
             @PathVariable Long id,
-            @Valid @RequestBody
-            EquipmentRequest request) {
+            @Valid @RequestBody EquipmentRequest request,
+            Authentication authentication
+    ) {
+        Long loggedInUserId = Long.valueOf(authentication.getName());
 
         return ResponseEntity.ok(
-                equipmentService.update(
-                        id,
-                        request
-                )
+                equipmentService.update(id, request, loggedInUserId)
         );
     }
 
@@ -140,6 +152,17 @@ public class EquipmentController {
                 equipmentService.getOwnerEquipment(
                         ownerId
                 )
+        );
+    }
+
+    @GetMapping("/owner/my-equipment")
+    public ResponseEntity<?> getMyEquipment(
+            Authentication authentication) {
+
+        Long ownerId = Long.valueOf(authentication.getName());
+
+        return ResponseEntity.ok(
+                equipmentService.getOwnerEquipment(ownerId)
         );
     }
 

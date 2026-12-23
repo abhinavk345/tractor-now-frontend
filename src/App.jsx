@@ -1,4 +1,3 @@
-
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 
 import Login from "./auth/Login";
@@ -10,11 +9,15 @@ import Location from "./pages/farmer/Location";
 import ForgotPassword from "./pages/ForgotPassword";
 import EquipmentDetails from "./pages/equipment/EquipmentDetails";
 import AiSupport from "./components/AiSupport.jsx";
+import OwnerEquipment from "./pages/owner/OwnerEquipment";
+import AddEquipment from "./pages/owner/AddEquipment";
+import EditEquipment from "./pages/owner/EditEquipment";
 
 import FarmerHome from "./pages/farmer/FarmerHome";
 import FarmerBookings from "./pages/farmer/FarmerBookings";
 import Chat from "./pages/farmer/Chat";
 import Profile from "./pages/farmer/Profile";
+import NotificationPage from "./pages/farmer/NotificationPage";
 
 import OwnerDashboard from "./pages/owner/OwnerDashboard";
 import OwnerChat from "./pages/owner/OwnerChat";
@@ -37,12 +40,12 @@ const ProtectedRoute = ({ children, allowedRoles = [] }) => {
     return <Navigate to="/login" replace />;
   }
 
-  const role = String(user.role || "").trim().toUpperCase();
+  const role = String(user.role || "")
+    .trim()
+    .toUpperCase();
 
   const normalizedRole =
-    role === "OWNER" || role === "EQUIPMENT_OWNER"
-      ? "EQUIPMENT_OWNER"
-      : role;
+    role === "OWNER" || role === "EQUIPMENT_OWNER" ? "EQUIPMENT_OWNER" : role;
 
   if (!allowedRoles.includes(normalizedRole)) {
     return <Navigate to="/login" replace />;
@@ -152,10 +155,45 @@ function App() {
         <Route path="/equipment/:id" element={<EquipmentDetails />} />
 
         <Route path="*" element={<NotFound />} />
+        <Route
+          path="/notifications"
+          element={
+            <ProtectedRoute allowedRoles={["FARMER"]}>
+              <NotificationPage />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/owner/equipment"
+          element={
+            <ProtectedRoute allowedRoles={["EQUIPMENT_OWNER"]}>
+              <OwnerEquipment />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+          path="/owner/equipment/add"
+          element={
+            <ProtectedRoute allowedRoles={["EQUIPMENT_OWNER"]}>
+              <AddEquipment />
+            </ProtectedRoute>
+          }
+        />
+
+        <Route
+  path="/owner/equipment/edit/:id"
+  element={
+    <ProtectedRoute allowedRoles={["EQUIPMENT_OWNER"]}>
+      <EditEquipment />
+    </ProtectedRoute>
+  }
+/>
+
       </Routes>
-       <AiSupport />
+      <AiSupport />
     </BrowserRouter>
-    
   );
 }
 

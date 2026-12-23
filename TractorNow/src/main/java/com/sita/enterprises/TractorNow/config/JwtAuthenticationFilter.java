@@ -51,6 +51,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             Claims claims = jwtService.validateToken(token);
 
+            String tokenRole = claims.get("role", String.class);
+
+            log.info("========== EQUIPMENT AUTH DEBUG ==========");
+            log.info("Request: {} {}", request.getMethod(), request.getRequestURI());
+            log.info("JWT Subject: {}", claims.getSubject());
+            log.info("JWT Role: {}", tokenRole);
+            log.info("Token Type: {}", claims.get("tokenType", String.class));
+            log.info("===========================================");
+
             String tokenType = claims.get("tokenType", String.class);
             String subject = claims.getSubject();
             String role = claims.get("role", String.class);
@@ -89,6 +98,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     .setAuthentication(authentication);
 
             log.info("JWT authentication successful for userId: {}", userId);
+
+            log.info("Authenticated: {}",
+                    SecurityContextHolder.getContext()
+                            .getAuthentication().isAuthenticated());
+
+            log.info("Authorities: {}",
+                    SecurityContextHolder.getContext()
+                            .getAuthentication().getAuthorities());
 
         } catch (Exception exception) {
             log.error("JWT authentication failed: {}",

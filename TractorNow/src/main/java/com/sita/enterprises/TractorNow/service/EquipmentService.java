@@ -2,6 +2,7 @@ package com.sita.enterprises.TractorNow.service;
 
 import com.sita.enterprises.TractorNow.dto.equipment.EquipmentRequest;
 import com.sita.enterprises.TractorNow.enums.EquipmentType;
+import org.jspecify.annotations.Nullable;
 
 public interface EquipmentService {
 
@@ -46,4 +47,11 @@ public interface EquipmentService {
     );
 
     Object getCategoryCounts();
+
+    Object update(
+            Long id,
+            EquipmentRequest request,
+            Long loggedInUserId
+    );
+
 }

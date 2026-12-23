@@ -13,6 +13,7 @@ import com.sita.enterprises.TractorNow.service.BookingService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.sita.enterprises.TractorNow.service.NotificationService;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -27,6 +28,8 @@ public class BookingServiceImpl implements BookingService {
     private final BookingRepository bookingRepository;
     private final EquipmentRepository equipmentRepository;
     private final UserRepository userRepository;
+    private final NotificationService notificationService;
+
 
     @Override
     public Object create(BookingRequest request) {
@@ -165,8 +168,14 @@ public class BookingServiceImpl implements BookingService {
                 LocalDateTime.now()
         );
 
-        Booking saved =
-                bookingRepository.save(booking);
+        Booking saved = bookingRepository.save(booking);
+// Notify equipment owner
+        notificationService.create(
+                saved.getEquipment().getOwner().getId(),
+                "New Booking Request",
+                "You have received a new equipment booking request.",
+                "BOOKING"
+        );
 
         return toResponse(saved);
     }
@@ -216,6 +225,28 @@ public class BookingServiceImpl implements BookingService {
     }
 
     @Override
+//    public Object confirm(Long id) {
+//
+//        Booking booking =
+//                getBooking(id);
+//
+//        if (booking.getStatus()
+//                != BookingStatus.PENDING) {
+//
+//            throw new IllegalStateException(
+//                    "Only pending bookings can be confirmed"
+//            );
+//        }
+//
+//        booking.setStatus(
+//                BookingStatus.CONFIRMED
+//        );
+//
+//        return toResponse(
+//                bookingRepository.save(booking)
+//        );
+//    }
+
     public Object confirm(Long id) {
 
         Booking booking =
@@ -229,13 +260,26 @@ public class BookingServiceImpl implements BookingService {
             );
         }
 
+        // Update booking status
         booking.setStatus(
                 BookingStatus.CONFIRMED
         );
 
-        return toResponse(
-                bookingRepository.save(booking)
+        // Save updated booking
+        Booking saved =
+                bookingRepository.save(booking);
+
+        // Notify farmer that booking is confirmed
+        notificationService.create(
+                saved.getFarmer().getId(),
+                "Booking Confirmed",
+                "Your booking for "
+                        + saved.getEquipment().getName()
+                        + " has been confirmed by the equipment owner.",
+                "BOOKING"
         );
+
+        return toResponse(saved);
     }
 
     @Override

@@ -102,8 +102,8 @@ const Profile = () => {
 
     if (!file) return;
 
-    if (file.size > 2 * 1024 * 1024) {
-      Swal.fire("Invalid Image", "Maximum image size is 2 MB.", "warning");
+    if (file.size > 5 * 1024 * 1024) {
+      Swal.fire("Invalid Image", "Maximum image size is 5 MB.", "warning");
       event.target.value = "";
       return;
     }

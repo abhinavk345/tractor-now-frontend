@@ -1,0 +1,192 @@
+
+.owner-equipment-page {
+  padding: 30px;
+  min-height: 100vh;
+  background: #f8fafc;
+}
+
+.owner-equipment-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 15px;
+  margin-bottom: 30px;
+}
+
+.owner-equipment-header h1 {
+  color: #14532d;
+  margin-bottom: 8px;
+}
+
+.owner-equipment-header p {
+  color: #64748b;
+}
+
+.owner-add-equipment-btn,
+.owner-equipment-empty button {
+  background: #15803d;
+  color: white;
+  padding: 12px 20px;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.owner-equipment-summary {
+  margin-bottom: 25px;
+}
+
+.owner-equipment-summary-card {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  width: fit-content;
+  min-width: 220px;
+  background: white;
+  padding: 20px;
+  border-radius: 12px;
+  box-shadow: 0 3px 12px rgba(0,0,0,.06);
+}
+
+.owner-equipment-summary-card span {
+  font-size: 35px;
+}
+
+.owner-equipment-summary-card h3 {
+  font-size: 25px;
+  color: #15803d;
+}
+
+.owner-equipment-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 22px;
+}
+
+.owner-equipment-card {
+  background: white;
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 3px 15px rgba(0,0,0,.07);
+}
+
+.owner-equipment-image {
+  height: 190px;
+  background: #dcfce7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.owner-equipment-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.owner-equipment-image span {
+  font-size: 65px;
+}
+
+.owner-equipment-details {
+  padding: 18px;
+}
+
+.owner-equipment-details h3 {
+  color: #14532d;
+  margin-bottom: 12px;
+}
+
+.owner-equipment-details p {
+  margin: 9px 0;
+  color: #475569;
+}
+
+.owner-equipment-status {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 5px 12px;
+  border-radius: 20px;
+  background: #dcfce7;
+  color: #166534;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.owner-equipment-card-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.owner-equipment-card-actions button {
+  flex: 1;
+  padding: 9px;
+  border: none;
+  border-radius: 7px;
+  background: #2563eb;
+  color: white;
+  cursor: pointer;
+}
+
+.owner-equipment-card-actions .delete {
+  background: #dc2626;
+}
+
+.owner-equipment-empty,
+.owner-equipment-message {
+  text-align: center;
+  padding: 55px 20px;
+  background: white;
+  border-radius: 14px;
+}
+
+.owner-equipment-empty div {
+  font-size: 65px;
+}
+
+.owner-equipment-empty h2 {
+  margin: 15px 0 8px;
+  color: #14532d;
+}
+
+.owner-equipment-empty p {
+  margin-bottom: 20px;
+  color: #64748b;
+}
+
+.owner-equipment-error {
+  padding: 20px;
+  color: #b91c1c;
+  background: #fee2e2;
+  border-radius: 10px;
+}
+
+.owner-equipment-error button {
+  margin-left: 15px;
+}
+
+.owner-equipment-back-btn {
+  margin-top: 25px;
+  padding: 10px 16px;
+  border: none;
+  border-radius: 8px;
+  background: #e2e8f0;
+  cursor: pointer;
+}
+
+@media (max-width: 600px) {
+  .owner-equipment-page {
+    padding: 16px;
+  }
+
+  .owner-equipment-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .owner-add-equipment-btn {
+    width: 100%;
+  }
+}

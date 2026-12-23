@@ -21,6 +21,8 @@ const createSession = () => ({
   ],
 });
 
+const BUTTON_SIZE = 65;
+
 export default function AiSupport() {
   const [isOpen, setIsOpen] = useState(false);
   const [sessions, setSessions] = useState(() => [createSession()]);
@@ -31,17 +33,117 @@ export default function AiSupport() {
   const [speaking, setSpeaking] = useState(false);
   const [aiOnline, setAiOnline] = useState(false);
 
+  // Floating button position
+  const [position, setPosition] = useState(() => ({
+    x: typeof window !== "undefined" ? window.innerWidth - 90 : 20,
+    y: typeof window !== "undefined" ? window.innerHeight - 180 : 20,
+  }));
+
+  const [dragging, setDragging] = useState(false);
+
   const messagesEndRef = useRef(null);
   const recognitionRef = useRef(null);
   const sendingRef = useRef(false);
 
-  // Speech recognition duplicate protection
   const listeningRef = useRef(false);
   const processedResultsRef = useRef(new Set());
+
+  // Dragging refs
+  const dragOffsetRef = useRef({ x: 0, y: 0 });
+  const pointerStartRef = useRef({ x: 0, y: 0 });
+  const hasMovedRef = useRef(false);
+  const suppressClickRef = useRef(false);
 
   // Active session
   const activeSession =
     sessions.find((session) => session.id === activeSessionId) || sessions[0];
+
+  // Keep button within viewport
+  const clampPosition = (x, y) => ({
+    x: Math.max(0, Math.min(x, window.innerWidth - BUTTON_SIZE)),
+    y: Math.max(0, Math.min(y, window.innerHeight - BUTTON_SIZE)),
+  });
+
+  // Handle dragging start
+  const handlePointerDown = (e) => {
+    if (e.button !== undefined && e.button !== 0) return;
+
+    dragOffsetRef.current = {
+      x: e.clientX - position.x,
+      y: e.clientY - position.y,
+    };
+
+    pointerStartRef.current = {
+      x: e.clientX,
+      y: e.clientY,
+    };
+
+    hasMovedRef.current = false;
+    suppressClickRef.current = false;
+
+    e.currentTarget.setPointerCapture(e.pointerId);
+  };
+
+  // Handle dragging movement
+  const handlePointerMove = (e) => {
+    if (!e.currentTarget.hasPointerCapture(e.pointerId)) return;
+
+    const distance = Math.hypot(
+      e.clientX - pointerStartRef.current.x,
+      e.clientY - pointerStartRef.current.y,
+    );
+
+    // Avoid treating a normal click as a drag
+    if (!hasMovedRef.current && distance < 5) return;
+
+    hasMovedRef.current = true;
+    suppressClickRef.current = true;
+    setDragging(true);
+
+    const newPosition = clampPosition(
+      e.clientX - dragOffsetRef.current.x,
+      e.clientY - dragOffsetRef.current.y,
+    );
+
+    setPosition(newPosition);
+  };
+
+  // Handle dragging end
+  const handlePointerUp = (e) => {
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+
+    setDragging(false);
+
+    if (hasMovedRef.current) {
+      // Prevent the click event generated after dragging
+      suppressClickRef.current = true;
+    }
+  };
+
+  // Open / close chat
+  const handleFloatingButtonClick = () => {
+    if (suppressClickRef.current) {
+      suppressClickRef.current = false;
+      return;
+    }
+
+    setIsOpen((prev) => !prev);
+  };
+
+  // Keep button in bounds after window resize
+  useEffect(() => {
+    const handleResize = () => {
+      setPosition((prev) => clampPosition(prev.x, prev.y));
+    };
+
+    window.addEventListener("resize", handleResize);
+
+    return () => {
+      window.removeEventListener("resize", handleResize);
+    };
+  }, []);
 
   // Check AI server connection
   useEffect(() => {
@@ -111,11 +213,8 @@ export default function AiSupport() {
   const sendMessage = async () => {
     const text = message.trim();
 
-    if (!text || sendingRef.current || !activeSession) {
-      return;
-    }
+    if (!text || sendingRef.current || !activeSession) return;
 
-    // Stop speech recognition before sending
     if (listeningRef.current) {
       recognitionRef.current?.stop();
     }
@@ -139,7 +238,6 @@ export default function AiSupport() {
 
     updateMessages(sessionId, messagesWithAssistant);
 
-    // Update conversation title
     setSessions((prev) =>
       prev.map((session) =>
         session.id === sessionId && session.title === "New conversation"
@@ -171,9 +269,7 @@ export default function AiSupport() {
 
           setSessions((prev) =>
             prev.map((session) => {
-              if (session.id !== sessionId) {
-                return session;
-              }
+              if (session.id !== sessionId) return session;
 
               const messages = [...session.messages];
               const lastIndex = messages.length - 1;
@@ -185,10 +281,7 @@ export default function AiSupport() {
                 };
               }
 
-              return {
-                ...session,
-                messages,
-              };
+              return { ...session, messages };
             }),
           );
         },
@@ -214,9 +307,7 @@ export default function AiSupport() {
       if (!receivedChunks) {
         setSessions((prev) =>
           prev.map((session) => {
-            if (session.id !== sessionId) {
-              return session;
-            }
+            if (session.id !== sessionId) return session;
 
             const messages = [...session.messages];
             const lastIndex = messages.length - 1;
@@ -230,10 +321,7 @@ export default function AiSupport() {
               };
             }
 
-            return {
-              ...session,
-              messages,
-            };
+            return { ...session, messages };
           }),
         );
       }
@@ -274,7 +362,6 @@ export default function AiSupport() {
 
         if (result.isFinal && !processedResultsRef.current.has(i)) {
           processedResultsRef.current.add(i);
-
           finalTranscript += result[0].transcript;
         }
       }
@@ -291,7 +378,6 @@ export default function AiSupport() {
 
     recognition.onerror = (event) => {
       console.error("Speech recognition error:", event.error);
-
       listeningRef.current = false;
       setListening(false);
     };
@@ -314,6 +400,84 @@ export default function AiSupport() {
       listeningRef.current = false;
     };
   }, []);
+
+  const [chatSize, setChatSize] = useState({
+  width: 420,
+  height: 600,
+});
+
+const [resizing, setResizing] = useState(false);
+
+const resizeRef = useRef({
+  startX: 0,
+  startY: 0,
+  startWidth: 420,
+  startHeight: 600,
+});
+
+// Start resizing
+const handleResizeStart = (e) => {
+  e.preventDefault();
+  e.stopPropagation();
+
+  resizeRef.current = {
+    startX: e.clientX,
+    startY: e.clientY,
+    startWidth: chatSize.width,
+    startHeight: chatSize.height,
+  };
+
+  setResizing(true);
+};
+
+// Resize chat window
+useEffect(() => {
+  if (!resizing) return;
+
+  const handleResizeMove = (e) => {
+    const deltaX = resizeRef.current.startX - e.clientX;
+    const deltaY = resizeRef.current.startY - e.clientY;
+
+    const maxWidth = Math.min(850, window.innerWidth - 20);
+    const maxHeight = Math.min(900, window.innerHeight - 20);
+
+    const newWidth = Math.max(
+      320,
+      Math.min(
+        maxWidth,
+        resizeRef.current.startWidth + deltaX
+      )
+    );
+
+    const newHeight = Math.max(
+      400,
+      Math.min(
+        maxHeight,
+        resizeRef.current.startHeight + deltaY
+      )
+    );
+
+    setChatSize({
+      width: newWidth,
+      height: newHeight,
+    });
+  };
+
+  const handleResizeEnd = () => {
+    setResizing(false);
+  };
+
+  document.addEventListener("pointermove", handleResizeMove);
+  document.addEventListener("pointerup", handleResizeEnd);
+  document.addEventListener("pointercancel", handleResizeEnd);
+
+  return () => {
+    document.removeEventListener("pointermove", handleResizeMove);
+    document.removeEventListener("pointerup", handleResizeEnd);
+    document.removeEventListener("pointercancel", handleResizeEnd);
+  };
+}, [resizing]);
+
 
   // Start / stop speech recognition
   const startSpeechRecognition = () => {
@@ -350,9 +514,7 @@ export default function AiSupport() {
       return;
     }
 
-    if (!text?.trim()) {
-      return;
-    }
+    if (!text?.trim()) return;
 
     window.speechSynthesis.cancel();
 
@@ -372,7 +534,6 @@ export default function AiSupport() {
   // Close chat popup
   const closeChat = () => {
     recognitionRef.current?.stop();
-
     window.speechSynthesis?.cancel();
 
     listeningRef.current = false;
@@ -392,25 +553,58 @@ export default function AiSupport() {
 
   return (
     <>
-      {/* Floating AI Support Button */}
+      {/* Draggable Floating AI Support Button */}
+      {!isOpen && (
+        <button
+          type="button"
+          className={`ai-floating-button ${
+            dragging ? "ai-button-dragging" : ""
+          }`}
+          style={{
+            left: `${position.x}px`,
+            top: `${position.y}px`,
+            right: "auto",
+            bottom: "auto",
+          }}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerUp}
+          onPointerCancel={handlePointerUp}
+          onClick={handleFloatingButtonClick}
+          aria-label="Open AI Support"
+          aria-expanded={isOpen}
+        >
+          <span className="ai-help-tooltip">Need Help?</span>
 
-      <button
-        type="button"
-        className="ai-floating-button"
-        onClick={() => setIsOpen((prev) => !prev)}
-        aria-label="Open AI Support"
-        aria-expanded={isOpen}
-      >
-        {!isOpen && <span className="ai-help-tooltip">Need Help?</span>}
+          <img src={image} alt="AI Support" draggable="false" />
 
-        <img src={image} alt="AI Support" />
-
-        {!isOpen && <span className="ai-online-dot" />}
-      </button>
+          <span className="ai-online-dot" />
+        </button>
+      )}
 
       {/* AI Chat Popup */}
       {isOpen && (
-        <div className="ai-chat-window">
+  <div
+    className={`ai-chat-window ${
+      resizing ? "ai-chat-resizing" : ""
+    }`}
+    style={{
+      width: `${chatSize.width}px`,
+      height: `${chatSize.height}px`,
+      maxWidth: "calc(100vw - 20px)",
+      maxHeight: "calc(100vh - 20px)",
+    }}
+  >
+    {/* Resize Handle */}
+    <div
+      className="ai-chat-resize-handle"
+      onPointerDown={handleResizeStart}
+      title="Drag to resize AI Support"
+      role="separator"
+      aria-label="Resize AI Support window"
+    >
+      <span />
+    </div>
           {/* Header */}
           <div className="ai-chat-header">
             <div className="ai-header-profile">
@@ -484,7 +678,6 @@ export default function AiSupport() {
                 <div key={index} className={`ai-message ${msg.role}`}>
                   <div className="ai-message-content">{msg.content}</div>
 
-                  {/* Text to Speech for assistant messages */}
                   {msg.role === "assistant" && msg.content.trim() && (
                     <button
                       type="button"
@@ -498,7 +691,7 @@ export default function AiSupport() {
                 </div>
               ))}
 
-              {/* Typing indicator */}
+              {/* Typing Indicator */}
               {loading &&
                 activeSession?.messages[activeSession.messages.length - 1]
                   ?.content === "" && (
