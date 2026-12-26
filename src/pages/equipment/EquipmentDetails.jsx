@@ -1,66 +1,150 @@
-
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import axios from "axios";
 
 import { useNavigate, useParams } from "react-router-dom";
-import { useLanguage } from "../../context/LanguageContext";
-
 import { createConversation } from "../../services/ChatService";
+import { getMediaUrl } from "../../utils/mediaUrl";
 
 import "./EquipmentSearch.css";
 
 const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL ||
-  "http://localhost:8080/api";
+  import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api";
+
+/**
+ * Equipment images have been returned by different API responses as:
+ * - imageUrl: "/uploads/equipment/..."
+ * - imageUrl: { fileUrl: "/uploads/..." }
+ * - image: { url: "/uploads/..." }
+ *
+ * Normalize these shapes before rendering.
+ */
+const resolveEquipmentImage = (equipment) => {
+  if (!equipment) return "";
+
+  const candidates = [
+    equipment.imageUrl,
+    equipment.image,
+    equipment.equipmentImage,
+    equipment.media,
+    equipment.thumbnailUrl,
+    equipment.photoUrl,
+  ];
+
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && candidate.trim()) {
+      return getMediaUrl(candidate.trim());
+    }
+
+    if (candidate && typeof candidate === "object") {
+      const nestedUrl =
+        candidate.fileUrl ||
+        candidate.imageUrl ||
+        candidate.url ||
+        candidate.path ||
+        candidate.location;
+
+      if (typeof nestedUrl === "string" && nestedUrl.trim()) {
+        return getMediaUrl(nestedUrl.trim());
+      }
+    }
+  }
+
+  if (Array.isArray(equipment.images)) {
+    const firstImage = equipment.images.find(Boolean);
+
+    if (typeof firstImage === "string" && firstImage.trim()) {
+      return getMediaUrl(firstImage.trim());
+    }
+
+    if (firstImage && typeof firstImage === "object") {
+      const nestedUrl =
+        firstImage.fileUrl ||
+        firstImage.imageUrl ||
+        firstImage.url ||
+        firstImage.path ||
+        firstImage.location;
+
+      if (typeof nestedUrl === "string" && nestedUrl.trim()) {
+        return getMediaUrl(nestedUrl.trim());
+      }
+    }
+  }
+
+  return "";
+};
 
 const EquipmentDetails = () => {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { t } = useLanguage();
-
   const [equipment, setEquipment] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [chatLoading, setChatLoading] = useState(false);
+  const [imageError, setImageError] = useState(false);
 
-  // Fetch equipment from backend
+  const equipmentImageUrl = useMemo(
+    () => resolveEquipmentImage(equipment),
+    [equipment]
+  );
+
+  // Fetch equipment from backend.
   useEffect(() => {
+    let isMounted = true;
+
     const fetchEquipment = async () => {
       try {
         setLoading(true);
         setError("");
+        setEquipment(null);
+        setImageError(false);
 
         const token = localStorage.getItem("token");
 
-        const response = await axios.get(
-          `${API_BASE_URL}/equipment/${id}`,
-          {
-            headers: token
-              ? { Authorization: `Bearer ${token}` }
-              : {},
-            withCredentials: true,
-          }
-        );
+        const response = await axios.get(`${API_BASE_URL}/equipment/${id}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {},
+          withCredentials: true,
+        });
 
-        setEquipment(response.data);
+        // Support both a direct DTO and common wrapped API responses.
+        const responseData = response.data;
+        const equipmentData =
+          responseData?.data?.equipment ||
+          responseData?.data ||
+          responseData?.equipment ||
+          responseData;
+
+        if (isMounted) {
+          setEquipment(equipmentData);
+        }
       } catch (err) {
         console.error("Equipment loading error:", err);
 
-        setError(
-          err.response?.data?.message ||
-          "Unable to load equipment details."
-        );
+        if (isMounted) {
+          setError(
+            err.response?.data?.message ||
+              "Unable to load equipment details."
+          );
+        }
       } finally {
-        setLoading(false);
+        if (isMounted) {
+          setLoading(false);
+        }
       }
     };
 
     if (id) {
       fetchEquipment();
+    } else {
+      setLoading(false);
+      setError("Equipment ID is missing.");
     }
+
+    return () => {
+      isMounted = false;
+    };
   }, [id]);
 
-  // Start chat with equipment owner
+  // Start chat with equipment owner.
   const handleChat = async () => {
     try {
       if (!equipment?.ownerId) {
@@ -68,9 +152,7 @@ const EquipmentDetails = () => {
         return;
       }
 
-      const user = JSON.parse(
-        localStorage.getItem("user") || "{}"
-      );
+      const user = JSON.parse(localStorage.getItem("user") || "{}");
 
       if (Number(user.id) === Number(equipment.ownerId)) {
         alert("You cannot start a conversation with yourself.");
@@ -79,9 +161,7 @@ const EquipmentDetails = () => {
 
       setChatLoading(true);
 
-      const conversation = await createConversation(
-        equipment.ownerId
-      );
+      const conversation = await createConversation(equipment.ownerId);
 
       navigate(`/chat?conversationId=${conversation.id}`);
     } catch (err) {
@@ -89,16 +169,18 @@ const EquipmentDetails = () => {
 
       alert(
         err.response?.data?.message ||
-        "Unable to start conversation. Please try again."
+          "Unable to start conversation. Please try again."
       );
     } finally {
       setChatLoading(false);
     }
   };
 
-  // Book equipment
+  // Book equipment.
   const handleBooking = () => {
-    navigate(`/booking/${equipment.id}`);
+    if (equipment?.id) {
+      navigate(`/booking/${equipment.id}`);
+    }
   };
 
   if (loading) {
@@ -124,12 +206,12 @@ const EquipmentDetails = () => {
 
   return (
     <div className="equipment-details-page">
-
       {/* Header */}
       <header className="equipment-details-header">
         <button
           onClick={() => navigate(-1)}
           className="back-button"
+          type="button"
         >
           ← Back
         </button>
@@ -138,24 +220,40 @@ const EquipmentDetails = () => {
       </header>
 
       <main className="equipment-details-container">
-
         {/* Equipment image */}
         <div className="equipment-details-image">
-          {equipment.imageUrl ? (
+          {equipmentImageUrl && !imageError ? (
             <img
-              src={equipment.imageUrl}
-              alt={equipment.name}
+              key={equipmentImageUrl}
+              src={equipmentImageUrl}
+              alt={equipment.name || "Equipment"}
+              loading="eager"
+              onError={() => {
+                console.error(
+                  "Equipment image could not be loaded:",
+                  equipmentImageUrl
+                );
+                setImageError(true);
+              }}
             />
           ) : (
-            <div className="equipment-image-placeholder">
-              🚜
+            <div
+              className="equipment-image-placeholder"
+              role="img"
+              aria-label="Equipment image unavailable"
+            >
+              <span aria-hidden="true">🚜</span>
+              <small>
+                {equipmentImageUrl
+                  ? "Image unavailable"
+                  : "No image uploaded"}
+              </small>
             </div>
           )}
         </div>
 
         {/* Equipment information */}
         <section className="equipment-details-info">
-
           <div className="equipment-title-row">
             <div>
               <h1>{equipment.name}</h1>
@@ -177,7 +275,7 @@ const EquipmentDetails = () => {
           </div>
 
           <h2 className="equipment-price">
-            ₹{equipment.pricePerHour}
+            ₹{equipment.pricePerHour ?? 0}
             <small> / hour</small>
           </h2>
 
@@ -185,11 +283,7 @@ const EquipmentDetails = () => {
             <span>📍</span>
 
             <p>
-              {[
-                equipment.village,
-                equipment.district,
-                equipment.state,
-              ]
+              {[equipment.village, equipment.district, equipment.state]
                 .filter(Boolean)
                 .join(", ")}
             </p>
@@ -209,14 +303,12 @@ const EquipmentDetails = () => {
 
             <div className="specification-item">
               <span>Equipment Type</span>
-              <strong>{equipment.type}</strong>
+              <strong>{equipment.type || "—"}</strong>
             </div>
 
             <div className="specification-item">
               <span>Operator Available</span>
-              <strong>
-                {equipment.operatorAvailable ? "Yes" : "No"}
-              </strong>
+              <strong>{equipment.operatorAvailable ? "Yes" : "No"}</strong>
             </div>
 
             <div className="specification-item">
@@ -229,9 +321,7 @@ const EquipmentDetails = () => {
 
           {/* Owner information */}
           <div className="equipment-owner-card">
-            <div className="owner-avatar">
-              👤
-            </div>
+            <div className="owner-avatar">👤</div>
 
             <div className="owner-information">
               <h3>{equipment.ownerName || "Equipment Owner"}</h3>
@@ -242,6 +332,7 @@ const EquipmentDetails = () => {
               className="chat-owner-button"
               onClick={handleChat}
               disabled={chatLoading || !equipment.available}
+              type="button"
             >
               {chatLoading ? "Opening..." : "💬 Chat with Owner"}
             </button>
@@ -249,19 +340,16 @@ const EquipmentDetails = () => {
 
           {/* Actions */}
           <div className="equipment-details-actions">
-
             <button
               className="book-equipment-button"
               onClick={handleBooking}
               disabled={!equipment.available}
+              type="button"
             >
               Book Equipment
             </button>
-
           </div>
-
         </section>
-
       </main>
     </div>
   );

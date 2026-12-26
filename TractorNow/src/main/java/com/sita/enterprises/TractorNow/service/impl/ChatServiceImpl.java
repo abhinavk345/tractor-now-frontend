@@ -9,6 +9,7 @@ import com.sita.enterprises.TractorNow.enums.UserRole;
 import com.sita.enterprises.TractorNow.repository.ConversationRepository;
 import com.sita.enterprises.TractorNow.repository.MessageRepository;
 import com.sita.enterprises.TractorNow.repository.UserRepository;
+import com.sita.enterprises.TractorNow.service.ChatAttachmentStorageService;
 import com.sita.enterprises.TractorNow.service.ChatService;
 
 import lombok.RequiredArgsConstructor;
@@ -18,9 +19,12 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.stream.Collectors;
+import org.springframework.web.multipart.MultipartFile;
+
 
 @Service
 @RequiredArgsConstructor
@@ -33,9 +37,90 @@ public class ChatServiceImpl implements ChatService {
 
     private final UserRepository userRepository;
 
+    private final ChatAttachmentStorageService chatAttachmentStorageService;
     // ==========================================
     // CREATE OR GET EXISTING CONVERSATION
     // ==========================================
+
+    @Override
+    public Object sendAttachment(
+            Long conversationId,
+            Long senderId,
+            String message,
+            MultipartFile file
+    ) {
+
+        validateId(conversationId, "Conversation ID");
+        validateId(senderId, "Sender ID");
+
+        if ((message == null || message.isBlank())
+                && (file == null || file.isEmpty())) {
+            throw new IllegalArgumentException(
+                    "Message or attachment is required"
+            );
+        }
+
+        String trimmedMessage =
+                message == null ? null : message.trim();
+
+        if (trimmedMessage != null && trimmedMessage.length() > 2000) {
+            throw new IllegalArgumentException(
+                    "Message cannot exceed 2000 characters"
+            );
+        }
+
+        Conversation conversation = conversationRepository
+                .findById(conversationId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException(
+                                "Conversation not found"
+                        )
+                );
+
+        User sender = findUser(senderId);
+
+        boolean isFarmer =
+                conversation.getFarmer().getId().equals(senderId);
+
+        boolean isOwner =
+                conversation.getOwner().getId().equals(senderId);
+
+        if (!isFarmer && !isOwner) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "User is not part of this conversation"
+            );
+        }
+
+        // Store attachment only after checking conversation access.
+        String attachmentUrl = null;
+
+        if (file != null && !file.isEmpty()) {
+            attachmentUrl = chatAttachmentStorageService.store(file);
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        Message newMessage = Message.builder()
+                .conversation(conversation)
+                .sender(sender)
+                .message(
+                        trimmedMessage == null || trimmedMessage.isBlank()
+                                ? null
+                                : trimmedMessage
+                )
+                .attachmentUrl(attachmentUrl)
+                .status(MessageStatus.SENT)
+                .createdAt(now)
+                .build();
+
+        conversation.setUpdatedAt(now);
+        conversationRepository.save(conversation);
+
+        Message savedMessage =
+                messageRepository.save(newMessage);
+
+        return toMessageResponse(savedMessage);
+    }
 
     @Override
     public Object createConversation(
@@ -64,7 +149,7 @@ public class ChatServiceImpl implements ChatService {
         // Return existing conversation if available
         return conversationRepository
                 .findByFarmerIdAndOwnerId(farmerId, ownerId)
-                .map(this::toConversationResponse)
+                .map(conversation -> toConversationResponse(conversation, farmerId))
                 .orElseGet(() ->
                         createNewConversation(farmer, owner)
                 );
@@ -87,7 +172,7 @@ public class ChatServiceImpl implements ChatService {
         Conversation savedConversation =
                 conversationRepository.save(conversation);
 
-        return toConversationResponse(savedConversation);
+        return toConversationResponse(savedConversation, farmer.getId());
     }
 
     // ==========================================
@@ -138,7 +223,7 @@ public class ChatServiceImpl implements ChatService {
         System.out.println("================================");
 
         return conversations.stream()
-                .map(this::toConversationResponse)
+                .map(conversation -> toConversationResponse(conversation, userId))
                 .toList();
     }
     // ==========================================
@@ -262,9 +347,24 @@ public class ChatServiceImpl implements ChatService {
             );
         }
 
-        return messageRepository
-                .findByConversationIdOrderByCreatedAtAsc(conversationId)
-                .stream()
+        List<Message> conversationMessages =
+                messageRepository.findByConversationIdOrderByCreatedAtAsc(conversationId);
+
+        // Opening a conversation marks incoming messages as read in one batch.
+        boolean changed = false;
+        for (Message message : conversationMessages) {
+            if (!message.getSender().getId().equals(userId)
+                    && message.getStatus() != MessageStatus.READ) {
+                message.setStatus(MessageStatus.READ);
+                changed = true;
+            }
+        }
+
+        if (changed) {
+            messageRepository.saveAll(conversationMessages);
+        }
+
+        return conversationMessages.stream()
                 .map(this::toMessageResponse)
                 .collect(Collectors.toList());
     }
@@ -330,7 +430,8 @@ public class ChatServiceImpl implements ChatService {
     // ==========================================
 
     private Map<String, Object> toConversationResponse(
-            Conversation conversation
+            Conversation conversation,
+            Long currentUserId
     ) {
 
         Map<String, Object> response = new HashMap<>();
@@ -363,6 +464,21 @@ public class ChatServiceImpl implements ChatService {
         response.put(
                 "updatedAt",
                 conversation.getUpdatedAt()
+        );
+
+        // Counts are returned with the conversation list so the UI does not
+        // need one messages API request per conversation.
+        response.put(
+                "messageCount",
+                messageRepository.countMessagesByConversationId(conversation.getId())
+        );
+        response.put(
+                "unreadCount",
+                messageRepository.countUnreadMessages(
+                        conversation.getId(),
+                        currentUserId,
+                        MessageStatus.READ
+                )
         );
 
         return response;
@@ -411,6 +527,10 @@ public class ChatServiceImpl implements ChatService {
         response.put(
                 "createdAt",
                 message.getCreatedAt()
+        );
+        response.put(
+                "attachmentUrl",
+                message.getAttachmentUrl()
         );
 
         return response;

@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import "./FarmerHome.css";
 import { useLanguage } from "../../context/LanguageContext";
 import { getEquipmentCategories } from "../../services/AuthService";
+import { getConversations } from "../../services/ChatService";
 import AppIcon from "../../components/common/AppIcon";
 
 const API_BASE_URL =
@@ -22,6 +23,26 @@ const getCategoryImageUrl = (imageUrl) => {
 const FarmerHome = () => {
   const { t } = useLanguage();
   const navigate = useNavigate();
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const didLoadChatCountRef = useRef(false);
+
+  useEffect(() => {
+    if (didLoadChatCountRef.current) return;
+    didLoadChatCountRef.current = true;
+
+    getConversations()
+      .then((response) => {
+        const list = Array.isArray(response) ? response :
+          Array.isArray(response?.data) ? response.data : [];
+        const unread = list.reduce(
+          (total, item) => total + Number(item.unreadCount || 0), 0
+        );
+        setUnreadChatCount(unread);
+      })
+      .catch((error) => {
+        console.error("Unable to load chat badge count:", error);
+      });
+  }, []);
 
   const savedLocation = JSON.parse(
     localStorage.getItem("farmerLocation") || "null",
@@ -440,7 +461,7 @@ useEffect(() => {
 
           <button
             type="button"
-            className="text-button"
+            className="text-button location-action-button"
             onClick={handleUpdateLocation}
             disabled={locationLoading}
           >
@@ -636,7 +657,7 @@ useEffect(() => {
 
             <button
               type="button"
-              className="text-button"
+              className="text-button nearby-view-button"
               onClick={focusHomeSearch}
             >
               {t("common.view")}
@@ -710,7 +731,7 @@ useEffect(() => {
 
                   <button
                     type="button"
-                    className="primary-button full-width"
+                    className="primary-button full-width equipment-book-button"
                     disabled={!equipment.available}
                     onClick={() =>
                       navigate(`/equipment/${equipment.id}`, {
@@ -804,10 +825,18 @@ useEffect(() => {
 
   <button
     type="button"
-    className="bottom-nav-item"
+    className="bottom-nav-item chat-nav-item"
     onClick={() => navigate("/chat")}
+    aria-label={`${t("navigation.chat")}${unreadChatCount > 0 ? `, ${unreadChatCount} unread` : ""}`}
   >
-    <AppIcon name="chat" size={22} />
+    <span className="chat-nav-icon-wrap" style={{ position: "relative", display: "inline-flex" }}>
+      <AppIcon name="chat" size={22} />
+      {unreadChatCount > 0 && (
+        <span style={{ position: "absolute", top: -8, right: -11, minWidth: 17, height: 17, padding: "0 4px", borderRadius: 999, background: "#e53935", color: "#fff", fontSize: 10, fontWeight: 700, lineHeight: "17px", textAlign: "center", boxShadow: "0 1px 4px rgba(0,0,0,.2)" }}>
+          {unreadChatCount > 99 ? "99+" : unreadChatCount}
+        </span>
+      )}
+    </span>
     <small>{t("navigation.chat")}</small>
   </button>
 

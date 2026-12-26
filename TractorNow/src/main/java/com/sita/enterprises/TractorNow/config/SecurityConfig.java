@@ -71,9 +71,12 @@ public class SecurityConfig {
                         // PUBLIC AI ENDPOINTS
                         // -----------------------------------------
                         .requestMatchers(
-                                "/api/chat/**",
                                 "/api/ai/health"
                         ).permitAll()
+
+                        .requestMatchers(
+                                "/api/chat/**"
+                        ).authenticated()
 
                         // -----------------------------------------
                         // MEDIA UPLOAD

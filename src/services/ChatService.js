@@ -7,10 +7,10 @@ const API_BASE_URL =
 
 const chatApi = axios.create({
   baseURL: `${API_BASE_URL}/chat`,
+  withCredentials: true,
   headers: {
     "Content-Type": "application/json",
   },
-  withCredentials: true,
 });
 
 chatApi.interceptors.request.use((config) => {
@@ -56,6 +56,32 @@ export const sendMessage = async (conversationId, message) => {
 export const markMessageRead = async (messageId) => {
   const response = await chatApi.put(
     `/messages/${messageId}/read`
+  );
+
+  return response.data;
+};
+
+export const sendAttachment = async (
+  conversationId,
+  file,
+  message = ""
+) => {
+  const formData = new FormData();
+
+  formData.append("file", file);
+
+  if (message.trim()) {
+    formData.append("message", message.trim());
+  }
+
+  const response = await chatApi.post(
+    `/conversations/${conversationId}/attachments`,
+    formData,
+    {
+      headers: {
+        "Content-Type": undefined,
+      },
+    }
   );
 
   return response.data;

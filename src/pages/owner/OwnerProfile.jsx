@@ -1,5 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { getOwnerBookings } from "../../services/bookingService";
+
+import { getConversations } from "../../services/ChatService";
 
 import {
   getOwnerProfile,
@@ -30,9 +33,16 @@ const OwnerProfile = () => {
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+const [stats, setStats] = useState({
+    bookingCount: null,
+    messageCount: null,
+  });
+  const [statsLoading, setStatsLoading] = useState(true);
+  const [statsError, setStatsError] = useState("");
 
   useEffect(() => {
     loadProfile();
+     loadStats();
   }, []);
 
   const loadProfile = async () => {
@@ -68,6 +78,66 @@ const OwnerProfile = () => {
       );
     } finally {
       setLoading(false);
+    }
+  };
+
+  const extractArray = (response, possibleKeys = []) => {
+    let value = response;
+
+    if (value && !Array.isArray(value) && value.data !== undefined) {
+      value = value.data;
+    }
+
+    if (Array.isArray(value)) return value;
+
+    for (const key of possibleKeys) {
+      if (Array.isArray(value?.[key])) return value[key];
+    }
+
+    if (value?.data && value.data !== value) {
+      return extractArray(value.data, possibleKeys);
+    }
+
+    if (value?.result && value.result !== value) {
+      return extractArray(value.result, possibleKeys);
+    }
+
+    return [];
+  };
+
+  const loadStats = async () => {
+    setStatsLoading(true);
+    setStatsError("");
+
+    try {
+      const [bookingResponse, conversationResponse] =
+        await Promise.all([getOwnerBookings(), getConversations()]);
+
+      const bookings = extractArray(bookingResponse, [
+        "bookings", "items", "content", "records",
+      ]);
+      const conversations = extractArray(conversationResponse, [
+        "conversations", "items", "content", "records",
+      ]);
+
+      const totalMessages = conversations.reduce(
+        (total, conversation) => total + Number(conversation.messageCount || 0),
+        0
+      );
+
+      setStats({
+        bookingCount: bookings.length,
+        messageCount: totalMessages,
+      });
+    } catch (err) {
+      console.error("Owner profile statistics error:", err);
+      setStats({ bookingCount: null, messageCount: null });
+      setStatsError(
+        err.response?.data?.message || err.message ||
+        "Unable to load profile statistics."
+      );
+    } finally {
+      setStatsLoading(false);
     }
   };
 
@@ -229,7 +299,10 @@ const OwnerProfile = () => {
           <button
             type="button"
             className="owner-profile-refresh-btn"
-            onClick={loadProfile}
+            onClick={() => {
+              loadProfile();
+              loadStats();
+            }}
           >
             ↻ Refresh
           </button>
@@ -305,7 +378,7 @@ const OwnerProfile = () => {
           </button>
         </div>
 
-        <div className="owner-profile-divider"></div>
+<div className="owner-profile-divider"></div>
 
         {/* PROFILE FORM */}
         <form onSubmit={handleSave}>
@@ -465,6 +538,113 @@ const OwnerProfile = () => {
           )}
 
         </form>
+      </section>
+
+      {/* OWNER STATISTICS */}
+      <section
+        className="owner-profile-stats"
+        aria-label="Owner statistics"
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+          gap: "16px",
+          width: "100%",
+          margin: "18px 0",
+          position: "relative",
+          zIndex: 1,
+        }}
+      >
+        <div
+          className="owner-profile-stat-card"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "16px",
+            minHeight: "94px",
+            padding: "20px",
+            background: "#ffffff",
+            border: "1px solid #e5ece7",
+            borderRadius: "14px",
+            boxShadow: "0 4px 14px rgba(0,0,0,0.06)",
+            color: "#183b2b",
+          }}
+        >
+          <div
+            style={{
+              display: "grid",
+              placeItems: "center",
+              width: "52px",
+              height: "52px",
+              flex: "0 0 52px",
+              borderRadius: "13px",
+              background: "#e8f2ff",
+              fontSize: "25px",
+            }}
+          >
+            📅
+          </div>
+          <div>
+            <h3 style={{ margin: 0, fontSize: "26px", fontWeight: 700 }}>
+              {statsLoading ? "..." : stats.bookingCount ?? "—"}
+            </h3>
+            <p style={{ margin: "5px 0 0", color: "#68756d", fontSize: "13px" }}>
+              Total Bookings
+            </p>
+          </div>
+        </div>
+
+        <div
+          className="owner-profile-stat-card"
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: "16px",
+            minHeight: "94px",
+            padding: "20px",
+            background: "#ffffff",
+            border: "1px solid #e5ece7",
+            borderRadius: "14px",
+            boxShadow: "0 4px 14px rgba(0,0,0,0.06)",
+            color: "#183b2b",
+          }}
+        >
+          <div
+            style={{
+              display: "grid",
+              placeItems: "center",
+              width: "52px",
+              height: "52px",
+              flex: "0 0 52px",
+              borderRadius: "13px",
+              background: "#e8f8ee",
+              fontSize: "25px",
+            }}
+          >
+            💬
+          </div>
+          <div>
+            <h3 style={{ margin: 0, fontSize: "26px", fontWeight: 700 }}>
+              {statsLoading ? "..." : stats.messageCount ?? "—"}
+            </h3>
+            <p style={{ margin: "5px 0 0", color: "#68756d", fontSize: "13px" }}>
+              Total Messages
+            </p>
+          </div>
+        </div>
+
+        {statsError && (
+          <p
+            role="status"
+            style={{
+              gridColumn: "1 / -1",
+              margin: 0,
+              color: "#9a6700",
+              fontSize: "12px",
+            }}
+          >
+            Statistics note: {statsError}
+          </p>
+        )}
       </section>
 
       {/* ACCOUNT INFORMATION */}
