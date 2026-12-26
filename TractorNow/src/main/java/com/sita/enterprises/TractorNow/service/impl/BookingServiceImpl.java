@@ -30,147 +30,103 @@ public class BookingServiceImpl implements BookingService {
     private final UserRepository userRepository;
     private final NotificationService notificationService;
 
-
     @Override
     public Object create(BookingRequest request) {
 
         validateBookingRequest(request);
 
-        User farmer =
-                userRepository.findById(
-                                request.getFarmerId()
-                        )
-                        .orElseThrow(() ->
-                                new NoSuchElementException(
-                                        "Farmer not found"
-                                ));
+        User farmer = userRepository.findById(request.getFarmerId())
+                .orElseThrow(() ->
+                        new NoSuchElementException("Farmer not found"));
 
         if (farmer.getRole() != UserRole.FARMER) {
             throw new IllegalArgumentException(
-                    "Only farmers can create bookings"
-            );
+                    "Only farmers can create bookings");
         }
 
-        Equipment equipment =
-                equipmentRepository.findById(
-                                request.getEquipmentId()
-                        )
-                        .orElseThrow(() ->
-                                new NoSuchElementException(
-                                        "Equipment not found"
-                                ));
+        Equipment equipment = equipmentRepository
+                .findById(request.getEquipmentId())
+                .orElseThrow(() ->
+                        new NoSuchElementException("Equipment not found"));
 
-        if (!Boolean.TRUE.equals(
-                equipment.getActive())) {
-
-            throw new IllegalStateException(
-                    "Equipment is not active"
-            );
+        if (!Boolean.TRUE.equals(equipment.getActive())) {
+            throw new IllegalStateException("Equipment is not active");
         }
 
-        if (!Boolean.TRUE.equals(
-                equipment.getAvailable())) {
-
+        if (!Boolean.TRUE.equals(equipment.getAvailable())) {
             throw new IllegalStateException(
-                    "Equipment is currently unavailable"
-            );
+                    "Equipment is currently unavailable");
         }
 
         if (equipment.getOwner() == null) {
-            throw new IllegalStateException(
-                    "Equipment owner not found"
-            );
+            throw new IllegalStateException("Equipment owner not found");
         }
 
-        if (equipment.getOwner()
-                .getId()
-                .equals(farmer.getId())) {
-
+        if (equipment.getOwner().getId().equals(farmer.getId())) {
             throw new IllegalArgumentException(
-                    "You cannot book your own equipment"
-            );
+                    "You cannot book your own equipment");
         }
 
-        validateBookingTime(request);
+        LocalDateTime from = resolveBookingStart(request);
+        LocalDateTime to = resolveBookingEnd(request, from);
 
-        boolean conflict =
-                bookingRepository.existsConflictingBooking(
-                        equipment.getId(),
-                        request.getFromDateTime(),
-                        request.getToDateTime()
-                );
+        validateBookingTime(from, to);
+
+        boolean conflict = bookingRepository.existsConflictingBooking(
+                equipment.getId(),
+                from,
+                to
+        );
 
         if (conflict) {
             throw new IllegalStateException(
-                    "Equipment is already booked for the selected time"
-            );
+                    "Equipment is already booked for the selected time");
         }
 
-        Booking booking = new Booking();
+        double durationHours = calculateDurationHours(from, to);
 
+        Booking booking = new Booking();
+        booking.setBookingNumber(
+                "TN-" + UUID.randomUUID()
+                        .toString()
+                        .replace("-", "")
+                        .substring(0, 12)
+                        .toUpperCase()
+        );
         booking.setFarmer(farmer);
         booking.setEquipment(equipment);
         booking.setOwner(equipment.getOwner());
 
-        booking.setFromDateTime(
-                request.getFromDateTime()
-        );
+        booking.setFromDateTime(from);
+        booking.setToDateTime(to);
 
-        booking.setToDateTime(
-                request.getToDateTime()
-        );
+        booking.setBookingDate(from.toLocalDate());
+        booking.setStartTime(from.toLocalTime());
+        booking.setDurationHours(durationHours);
 
-        booking.setDurationHours(
-                calculateDurationHours(
-                        request.getFromDateTime(),
-                        request.getToDateTime()
-                )
-        );
-
-        booking.setFieldLocation(
-                request.getFieldLocation()
-        );
+        booking.setFieldLocation(request.getFieldLocation());
+        booking.setFieldLatitude(request.getFieldLatitude());
+        booking.setFieldLongitude(request.getFieldLongitude());
+        booking.setAdditionalNote(request.getAdditionalNote());
 
         booking.setOperatorRequired(
-                Boolean.TRUE.equals(
-                        request.getOperatorRequired()
-                )
-        );
+                Boolean.TRUE.equals(request.getOperatorRequired()));
 
-        booking.setReason(
-                request.getReason()
-        );
+        booking.setReason(request.getReason());
 
         double totalAmount =
-                booking.getDurationHours()
-                        * equipment.getPricePerHour();
+                durationHours * equipment.getPricePerHour();
 
-        if (Boolean.TRUE.equals(
-                request.getOperatorRequired())) {
-
-            /*
-             * Optional operator charge.
-             * Keep zero until operator pricing is introduced.
-             */
-            totalAmount +=
-                    getOperatorCharge(
-                            equipment,
-                            booking.getDurationHours()
-                    );
+        if (Boolean.TRUE.equals(request.getOperatorRequired())) {
+            totalAmount += getOperatorCharge(equipment, durationHours);
         }
 
         booking.setTotalAmount(totalAmount);
-
-        booking.setStatus(
-                BookingStatus.PENDING
-        );
-
-        booking.setCreatedAt(
-                LocalDateTime.now()
-        );
+        booking.setStatus(BookingStatus.PENDING);
+        booking.setCreatedAt(LocalDateTime.now());
 
         Booking saved = bookingRepository.save(booking);
-// Notify equipment owner
+
         notificationService.create(
                 saved.getEquipment().getOwner().getId(),
                 "New Booking Request",
@@ -369,88 +325,109 @@ public class BookingServiceImpl implements BookingService {
                                         + id
                         ));
     }
-
-    private void validateBookingRequest(
-            BookingRequest request
-    ) {
+    private void validateBookingRequest(BookingRequest request) {
 
         if (request == null) {
             throw new IllegalArgumentException(
-                    "Booking request cannot be null"
-            );
+                    "Booking request cannot be null");
         }
 
         if (request.getFarmerId() == null) {
-            throw new IllegalArgumentException(
-                    "Farmer ID is required"
-            );
+            throw new IllegalArgumentException("Farmer ID is required");
         }
 
         if (request.getEquipmentId() == null) {
-            throw new IllegalArgumentException(
-                    "Equipment ID is required"
-            );
+            throw new IllegalArgumentException("Equipment ID is required");
         }
 
-        if (request.getFromDateTime() == null) {
+        if (request.getDurationHours() == null
+                || request.getDurationHours() < 1
+                || request.getDurationHours() > 24) {
             throw new IllegalArgumentException(
-                    "Start date and time is required"
-            );
-        }
-
-        if (request.getToDateTime() == null) {
-            throw new IllegalArgumentException(
-                    "End date and time is required"
-            );
+                    "Duration must be between 1 and 24 hours");
         }
 
         if (request.getFieldLocation() == null
-                || request.getFieldLocation()
-                .trim()
-                .isEmpty()) {
-
+                || request.getFieldLocation().trim().isEmpty()) {
             throw new IllegalArgumentException(
-                    "Field location is required"
-            );
+                    "Field location is required");
+        }
+
+        if (request.getFromDateTime() != null
+                && request.getToDateTime() == null) {
+            throw new IllegalArgumentException(
+                    "End date and time are required when start date and time are supplied");
+        }
+
+        if (request.getFromDateTime() == null
+                && request.getToDateTime() != null) {
+            throw new IllegalArgumentException(
+                    "Start date and time are required when end date and time are supplied");
+        }
+
+        if ((request.getBookingDate() == null)
+                != (request.getStartTime() == null)) {
+            throw new IllegalArgumentException(
+                    "Booking date and start time must be supplied together");
         }
     }
 
-    private void validateBookingTime(
-            BookingRequest request
+    private LocalDateTime resolveBookingStart(BookingRequest request) {
+
+        if (request.getFromDateTime() != null) {
+            return request.getFromDateTime();
+        }
+
+        if (request.getBookingDate() != null
+                && request.getStartTime() != null) {
+            return LocalDateTime.of(
+                    request.getBookingDate(),
+                    request.getStartTime()
+            );
+        }
+
+        // No date/time selected: schedule one hour from now.
+        return LocalDateTime.now().plusHours(1)
+                .withSecond(0)
+                .withNano(0);
+    }
+
+    private LocalDateTime resolveBookingEnd(
+            BookingRequest request,
+            LocalDateTime from
     ) {
+        if (request.getToDateTime() != null) {
+            return request.getToDateTime();
+        }
 
-        LocalDateTime from =
-                request.getFromDateTime();
+        return from.plusHours(request.getDurationHours());
+    }
 
-        LocalDateTime to =
-                request.getToDateTime();
+    private void validateBookingTime(
+            LocalDateTime from,
+            LocalDateTime to
+    ) {
 
         if (!to.isAfter(from)) {
             throw new IllegalArgumentException(
-                    "End time must be after start time"
-            );
+                    "End time must be after start time");
         }
 
         if (from.isBefore(LocalDateTime.now())) {
             throw new IllegalArgumentException(
-                    "Booking cannot be created for a past time"
-            );
+                    "Booking cannot be created for a past time");
         }
 
-        long minutes =
-                Duration.between(from, to)
-                        .toMinutes();
+        long minutes = Duration.between(from, to).toMinutes();
 
         if (minutes < 30) {
             throw new IllegalArgumentException(
-                    "Minimum booking duration is 30 minutes"
-            );
+                    "Minimum booking duration is 30 minutes");
         }
 
         if (minutes > 24 * 60) {
             throw new IllegalArgumentException(
-                    "Maximum booking duration is 24 hours"
-            );
+                    "Maximum booking duration is 24 hours");
         }
     }
 

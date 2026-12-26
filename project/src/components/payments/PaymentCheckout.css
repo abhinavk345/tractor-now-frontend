@@ -1,0 +1,143 @@
+.payment-checkout {
+  margin-top: 25px;
+  padding: 20px;
+  border: 1px solid #e2eae2;
+  border-radius: 14px;
+  background: #fff;
+  text-align: left;
+}
+
+.payment-checkout h2 {
+  margin: 0 0 18px;
+  color: #173d27;
+}
+
+.payment-options {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.payment-options button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 15px 8px;
+  border: 1px solid #dce5dc;
+  border-radius: 12px;
+  background: #fff;
+  color: #26352a;
+  cursor: pointer;
+}
+
+.payment-options button.selected {
+  border: 2px solid #218447;
+  background: #eff9f1;
+}
+
+.payment-options button span {
+  font-size: 25px;
+}
+
+.payment-options button small {
+  color: #758276;
+  text-align: center;
+}
+
+.payment-options button.payment-disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.payment-amount {
+  margin: 20px 0;
+  padding: 14px;
+  border-radius: 9px;
+  background: #f4f8f4;
+  color: #26352a;
+}
+
+.payment-amount strong {
+  color: #18713b;
+}
+
+.payment-create-button {
+  width: 100%;
+  padding: 13px;
+  border: none;
+  border-radius: 9px;
+  background: #208344;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.payment-create-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.payment-error {
+  color: #b42318;
+  margin-top: 12px;
+}
+
+.payment-result {
+  margin-top: 22px;
+  text-align: center;
+}
+
+.payment-qr {
+  display: inline-block;
+  padding: 15px;
+  border: 1px solid #e1e8e1;
+  border-radius: 12px;
+  background: white;
+}
+
+.payment-qr svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+.upi-open-link {
+  display: inline-block;
+  margin: 10px 0;
+  padding: 10px 18px;
+  border-radius: 8px;
+  background: #e8f4eb;
+  color: #176a35;
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.payment-pending {
+  margin-top: 15px;
+  padding: 13px;
+  border-radius: 9px;
+  background: #fff8e8;
+  color: #765b20;
+}
+
+.payment-pending p {
+  margin-bottom: 0;
+  font-size: 13px;
+}
+
+@media (max-width: 520px) {
+  .payment-options {
+    grid-template-columns: 1fr;
+  }
+
+  .payment-options button {
+    flex-direction: row;
+    justify-content: flex-start;
+    text-align: left;
+  }
+
+  .payment-options button small {
+    margin-left: auto;
+  }
+}

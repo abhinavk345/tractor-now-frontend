@@ -27,28 +27,25 @@ const Login = () => {
   // COMMON NAVIGATION AFTER LOGIN
   // =========================================
 
-const navigateByRole = (userRole) => {
-  const normalizedRole = String(userRole || "")
-    .trim()
-    .toUpperCase();
+  const navigateByRole = (userRole) => {
+    const normalizedRole = String(userRole || "")
+      .trim()
+      .toUpperCase();
 
-  if (
-    normalizedRole === "OWNER" ||
-    normalizedRole === "EQUIPMENT_OWNER"
-  ) {
-    navigate("/owner/dashboard", { replace: true });
-  } else if (normalizedRole === "FARMER") {
-    navigate("/farmer/home", { replace: true });
-  } else {
-    console.error("Unknown user role:", userRole);
+    if (normalizedRole === "OWNER" || normalizedRole === "EQUIPMENT_OWNER") {
+      navigate("/owner/dashboard", { replace: true });
+    } else if (normalizedRole === "FARMER") {
+      navigate("/farmer/home", { replace: true });
+    } else {
+      console.error("Unknown user role:", userRole);
 
-    Swal.fire({
-      icon: "error",
-      title: "Role Not Found",
-      text: "Your account role could not be identified. Please contact support.",
-    });
-  }
-};
+      Swal.fire({
+        icon: "error",
+        title: "Role Not Found",
+        text: "Your account role could not be identified. Please contact support.",
+      });
+    }
+  };
 
   // =========================================
   // GOOGLE / FACEBOOK OAUTH2 LOGIN
@@ -140,6 +137,8 @@ const navigateByRole = (userRole) => {
           if (result.user) {
             localStorage.setItem("user", JSON.stringify(result.user));
           }
+
+          window.dispatchEvent(new Event("tractor-user-updated"));
 
           await Swal.fire({
             icon: "success",
@@ -313,7 +312,6 @@ const navigateByRole = (userRole) => {
 
   //     const response = await loginUser(loginData);
 
-      
   //     const token = response.token || response.accessToken;
   //     const loggedInUser = response.user || response;
 
@@ -348,7 +346,6 @@ const navigateByRole = (userRole) => {
   //     }
 
   //     // Store authentication token.
-      
 
   //     if (token) {
   //       localStorage.setItem("token", token);
@@ -391,102 +388,102 @@ const navigateByRole = (userRole) => {
   //   }
   // };
 
+  const handleLogin = async (event) => {
+    event.preventDefault();
 
-const handleLogin = async (event) => {
-  event.preventDefault();
-
-  if (!/^[6-9]\d{9}$/.test(mobile)) {
-    await Swal.fire("Invalid Mobile", "Enter a valid 10-digit mobile number.", "warning");
-    return;
-  }
-
-  if (!password.trim()) {
-    await Swal.fire("Password Required", "Enter your password.", "warning");
-    return;
-  }
-
-  try {
-    setLoading(true);
-
-    const response = await loginUser({
-      login: mobile,
-      username: mobile,
-      mobile,
-      password,
-    });
-
-    // Validate response BEFORE saving anything
-    if (
-      !response ||
-      response.success === false ||
-      ["ERROR", "FAILURE"].includes(
-        String(response.status || "").toUpperCase()
-      )
-    ) {
-      throw new Error(response.message || "Invalid credentials.");
+    if (!/^[6-9]\d{9}$/.test(mobile)) {
+      await Swal.fire(
+        "Invalid Mobile",
+        "Enter a valid 10-digit mobile number.",
+        "warning",
+      );
+      return;
     }
 
-    const token = response.token || response.accessToken;
-    const user = response.user || response;
-
-    if (!token) {
-      throw new Error("Authentication token is missing.");
+    if (!password.trim()) {
+      await Swal.fire("Password Required", "Enter your password.", "warning");
+      return;
     }
 
-    const userRole = String(user.role || role)
-      .trim()
-      .toUpperCase();
+    try {
+      setLoading(true);
 
-    if (!["FARMER", "OWNER", "EQUIPMENT_OWNER"].includes(userRole)) {
-      throw new Error("Invalid user role received from server.");
+      const response = await loginUser({
+        login: mobile,
+        username: mobile,
+        mobile,
+        password,
+      });
+
+      // Validate response BEFORE saving anything
+      if (
+        !response ||
+        response.success === false ||
+        ["ERROR", "FAILURE"].includes(
+          String(response.status || "").toUpperCase(),
+        )
+      ) {
+        throw new Error(response.message || "Invalid credentials.");
+      }
+
+      const token = response.token || response.accessToken;
+      const user = response.user || response;
+
+      if (!token) {
+        throw new Error("Authentication token is missing.");
+      }
+
+      const userRole = String(user.role || role)
+        .trim()
+        .toUpperCase();
+
+      if (!["FARMER", "OWNER", "EQUIPMENT_OWNER"].includes(userRole)) {
+        throw new Error("Invalid user role received from server.");
+      }
+
+      const normalizedRole =
+        userRole === "OWNER" || userRole === "EQUIPMENT_OWNER"
+          ? "EQUIPMENT_OWNER"
+          : "FARMER";
+
+      // Save complete authentication information
+      localStorage.setItem("token", token);
+
+      localStorage.setItem(
+        "user",
+        JSON.stringify({
+          ...user,
+          role: normalizedRole,
+        }),
+      );
+
+      await Swal.fire({
+        icon: "success",
+        title: "Login Successful!",
+        text: "Welcome to TractorNow!",
+        timer: 1500,
+        showConfirmButton: false,
+      });
+
+      // Navigate only once
+      navigate(
+        normalizedRole === "EQUIPMENT_OWNER"
+          ? "/owner/dashboard"
+          : "/farmer/home",
+        { replace: true },
+      );
+    } catch (error) {
+      console.error("Login Error:", error);
+
+      await Swal.fire({
+        icon: "error",
+        title: "Login Failed!",
+        text: error.message || "Unable to login.",
+      });
+    } finally {
+      setLoading(false);
     }
-
-    const normalizedRole =
-      userRole === "OWNER" || userRole === "EQUIPMENT_OWNER"
-        ? "EQUIPMENT_OWNER"
-        : "FARMER";
-
-    // Save complete authentication information
-    localStorage.setItem("token", token);
-
-    localStorage.setItem(
-      "user",
-      JSON.stringify({
-        ...user,
-        role: normalizedRole,
-      })
-    );
-
-    await Swal.fire({
-      icon: "success",
-      title: "Login Successful!",
-      text: "Welcome to TractorNow!",
-      timer: 1500,
-      showConfirmButton: false,
-    });
-
-    // Navigate only once
-    navigate(
-      normalizedRole === "EQUIPMENT_OWNER"
-        ? "/owner/dashboard"
-        : "/farmer/home",
-      { replace: true }
-    );
-
-  } catch (error) {
-    console.error("Login Error:", error);
-
-    await Swal.fire({
-      icon: "error",
-      title: "Login Failed!",
-      text: error.message || "Unable to login.",
-    });
-
-  } finally {
-    setLoading(false);
-  }
-};
-
+  };
 
   // =========================================
   // UI

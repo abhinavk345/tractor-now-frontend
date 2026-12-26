@@ -87,6 +87,6 @@ public class Booking {
     }
 
     public void setToDateTime(LocalDateTime toDateTime) {
-
+        this.toDateTime = toDateTime;
     }
 }

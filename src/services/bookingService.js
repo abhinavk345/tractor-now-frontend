@@ -8,6 +8,19 @@ const getAuthConfig = () => {
   };
 };
 
+const unwrap = (payload) =>
+  payload?.data ?? payload;
+
+export const createBooking = async (bookingData) => {
+  const response = await api.post(
+    "/bookings",
+    bookingData,
+    getAuthConfig()
+  );
+
+  return unwrap(response.data);
+};
+
 /**
  * Existing backend endpoint:
  * GET /api/bookings/farmer/{farmerId}
@@ -118,3 +131,4 @@ export const getOwnerBookings = async () => {
 
   return [];
 };
+

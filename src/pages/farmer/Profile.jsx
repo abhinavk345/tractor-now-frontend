@@ -83,6 +83,7 @@ const Profile = () => {
           ...data,
         })
       );
+      window.dispatchEvent(new Event("tractor-user-updated"));
     } catch (error) {
       console.error("Profile loading error:", error);
 

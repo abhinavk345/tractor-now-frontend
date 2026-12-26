@@ -1,4 +1,3 @@
-
 package com.sita.enterprises.TractorNow.controller;
 
 import com.sita.enterprises.TractorNow.dto.booking.BookingRequest;
@@ -7,9 +6,11 @@ import com.sita.enterprises.TractorNow.service.BookingService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
 @RequestMapping("/api/bookings")
@@ -22,17 +23,20 @@ public class BookingController {
 
         if (authentication == null ||
                 authentication.getName() == null) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.UNAUTHORIZED,
+
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
                     "Authentication required"
             );
         }
 
         try {
             return Long.valueOf(authentication.getName());
+
         } catch (NumberFormatException ex) {
-            throw new org.springframework.web.server.ResponseStatusException(
-                    org.springframework.http.HttpStatus.UNAUTHORIZED,
+
+            throw new ResponseStatusException(
+                    HttpStatus.UNAUTHORIZED,
                     "Invalid authenticated user ID"
             );
         }
@@ -40,28 +44,45 @@ public class BookingController {
 
     @PostMapping
     public ResponseEntity<?> create(
-            @Valid @RequestBody BookingRequest request
+            @Valid @RequestBody BookingRequest request,
+            Authentication authentication
     ) {
-        return ResponseEntity.ok(bookingService.create(request));
+        // Never trust farmerId supplied by the frontend.
+        request.setFarmerId(getLoggedInUserId(authentication));
+
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(bookingService.create(request));
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<?> getById(
             @PathVariable Long id
     ) {
-        return ResponseEntity.ok(bookingService.getById(id));
+        return ResponseEntity.ok(
+                bookingService.getById(id)
+        );
     }
 
     @GetMapping("/farmer/{farmerId}")
     public ResponseEntity<?> farmerBookings(
-            @PathVariable Long farmerId
+            @PathVariable Long farmerId,
+            Authentication authentication
     ) {
+        Long loggedInUserId = getLoggedInUserId(authentication);
+
+        if (!loggedInUserId.equals(farmerId)) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "You cannot view another farmer's bookings"
+            );
+        }
+
         return ResponseEntity.ok(
-                bookingService.getFarmerBookings(farmerId)
+                bookingService.getFarmerBookings(loggedInUserId)
         );
     }
 
-    // Authenticated owner's bookings
     @GetMapping("/owner/me")
     public ResponseEntity<?> ownerBookings(
             Authentication authentication

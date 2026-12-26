@@ -155,14 +155,32 @@ useEffect(() => {
     focusHomeSearch();
   };
 
-  const getStoredUser = () => {
-    try {
-      return JSON.parse(localStorage.getItem("user") || "null");
-    } catch {
-      return null;
-    }
+const getStoredUser = () => {
+  try {
+    return JSON.parse(localStorage.getItem("user") || "null");
+  } catch {
+    return null;
+  }
+};
+
+const [user, setUser] = useState(getStoredUser);
+
+useEffect(() => {
+  const refreshUser = () => {
+    setUser(getStoredUser());
   };
-  const user = getStoredUser();
+
+  window.addEventListener("storage", refreshUser);
+  window.addEventListener("tractor-user-updated", refreshUser);
+
+  refreshUser();
+
+  return () => {
+    window.removeEventListener("storage", refreshUser);
+    window.removeEventListener("tractor-user-updated", refreshUser);
+  };
+}, []);
+
 
   const searchSuggestions = nearbyEquipment.filter((item) => {
     const query = searchText.trim().toLowerCase();

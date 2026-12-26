@@ -130,38 +130,29 @@ public class PaymentServiceImpl
             Long paymentId,
             String transactionId
     ) {
+        if (transactionId == null || transactionId.isBlank()) {
+            throw new IllegalArgumentException(
+                    "A verified transaction ID is required"
+            );
+        }
 
-        Payment payment =
-                paymentRepository.findById(
-                        paymentId
-                ).orElseThrow(() ->
-                        new RuntimeException(
-                                "Payment not found"
-                        )
+        Payment payment = paymentRepository.findById(paymentId)
+                .orElseThrow(() ->
+                        new RuntimeException("Payment not found")
                 );
 
-        payment.setStatus(
-                PaymentStatus.SUCCESS
-        );
+        if (payment.getStatus() == PaymentStatus.SUCCESS) {
+            throw new IllegalStateException(
+                    "Payment has already been verified"
+            );
+        }
 
-        payment.setTransactionId(
-                transactionId == null
-                        ? UUID.randomUUID()
-                                .toString()
-                        : transactionId
-        );
+        payment.setStatus(PaymentStatus.SUCCESS);
+        payment.setTransactionId(transactionId.trim());
+        payment.setPaymentDate(LocalDateTime.now());
 
-        payment.setPaymentDate(
-                LocalDateTime.now()
-        );
-
-        return toResponse(
-                paymentRepository.save(
-                        payment
-                )
-        );
+        return toResponse(paymentRepository.save(payment));
     }
-
     @Override
     public Object markFailed(
             Long paymentId
