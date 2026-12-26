@@ -73,7 +73,7 @@ public class SecurityConfig {
                         .requestMatchers(
                                 "/api/ai/health"
                         ).permitAll()
-
+                        .requestMatchers("/ws", "/ws/**").permitAll()
                         .requestMatchers(
                                 "/api/chat/**"
                         ).authenticated()

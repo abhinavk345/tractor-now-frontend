@@ -1,6 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useLanguage } from "../../context/LanguageContext";
+import useWebRTCCall from "../../hooks/useWebRTCCall";
+import CallPanel from "../../components/chat/CallPanel.jsx";
 
 import {
   getConversations,
@@ -118,6 +120,9 @@ const Chat = () => {
   const didLoadConversationsRef = useRef(false);
   const selectedConversationIdRef = useRef(null);
 
+  const call = useWebRTCCall({
+    conversationId: selectedConversation?.id,
+  });
   // Load conversations
   const loadConversations = async () => {
     try {
@@ -446,9 +451,8 @@ const Chat = () => {
                   <button
                     type="button"
                     className="chat-call-button audio-call"
-                    onClick={() =>
-                      alert("Audio calling is not configured yet.")
-                    }
+                    onClick={() => call.startCall("audio")}
+                    disabled={!call.connected || call.callState !== "idle"}
                     title="Audio Call"
                   >
                     📞 <span>Audio</span>
@@ -457,9 +461,8 @@ const Chat = () => {
                   <button
                     type="button"
                     className="chat-call-button video-call"
-                    onClick={() =>
-                      alert("Video calling is not configured yet.")
-                    }
+                    onClick={() => call.startCall("video")}
+                    disabled={!call.connected || call.callState !== "idle"}
                     title="Video Call"
                   >
                     🎥 <span>Video</span>
@@ -657,6 +660,7 @@ const Chat = () => {
           <small>{t("navigation.profile")}</small>
         </button>
       </nav>
+      {selectedConversation && <CallPanel call={call} />}
     </div>
   );
 };

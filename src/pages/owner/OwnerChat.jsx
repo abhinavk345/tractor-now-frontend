@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
+import useWebRTCCall from "../../hooks/useWebRTCCall";
+import CallPanel from "../../components/chat/CallPanel.jsx";
 
 import {
   getConversations,
@@ -95,6 +97,10 @@ const OwnerChat = () => {
 
   const [messages, setMessages] = useState([]);
   const [message, setMessage] = useState("");
+
+  const call = useWebRTCCall({
+    conversationId: selectedConversation?.id,
+  });
 
   const [loading, setLoading] = useState(true);
   const [messagesLoading, setMessagesLoading] = useState(false);
@@ -407,32 +413,30 @@ const OwnerChat = () => {
 
                 <div>
                   <h3>{getParticipantName(selectedConversation)}</h3>
-                  
+
                   <small>Farmer</small>
                 </div>
                 <div className="owner-chat-call-actions">
-                    <button
-                      type="button"
-                      className="owner-chat-call-button audio-call"
-                      onClick={() =>
-                        alert("Audio calling is not configured yet.")
-                      }
-                      title="Audio Call"
-                    >
-                      📞 <span>Audio</span>
-                    </button>
+                  <button
+                    type="button"
+                    className="owner-chat-call-button audio-call"
+                    onClick={() => call.startCall("audio")}
+                    disabled={!call.connected || call.callState !== "idle"}
+                    title="Audio Call"
+                  >
+                    📞 <span>Audio</span>
+                  </button>
 
-                    <button
-                      type="button"
-                      className="owner-chat-call-button video-call"
-                      onClick={() =>
-                        alert("Video calling is not configured yet.")
-                      }
-                      title="Video Call"
-                    >
-                      🎥 <span>Video</span>
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    className="owner-chat-call-button video-call"
+                    onClick={() => call.startCall("video")}
+                    disabled={!call.connected || call.callState !== "idle"}
+                    title="Video Call"
+                  >
+                    🎥 <span>Video</span>
+                  </button>
+                </div>
               </div>
 
               <div className="owner-chat-messages">
@@ -590,6 +594,7 @@ const OwnerChat = () => {
       </main>
 
       {error && <div className="owner-chat-error">{error}</div>}
+      {selectedConversation && <CallPanel call={call} />}
     </div>
   );
 };

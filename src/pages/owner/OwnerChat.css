@@ -825,3 +825,8 @@
     display: none;
   }
 }
+
+.owner-chat-call-button:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}

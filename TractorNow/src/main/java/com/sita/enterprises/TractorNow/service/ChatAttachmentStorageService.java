@@ -16,20 +16,28 @@ public class ChatAttachmentStorageService {
 
     private static final long MAX_FILE_SIZE = 50L * 1024 * 1024;
 
-    private static final Map<String, String> ALLOWED_TYPES = Map.of(
-            "image/jpeg", ".jpg",
-            "image/png", ".png",
-            "image/webp", ".webp",
-            "image/gif", ".gif",
-            "audio/mpeg", ".mp3",
-            "audio/mp4", ".m4a",
-            "audio/wav", ".wav",
-            "audio/ogg", ".ogg",
-            "audio/webm", ".webm",
-            "video/mp4", ".mp4",
-            "video/webm", ".webm",
-            "video/quicktime", ".mov"
-    );
+    private static final Map<String, String> ALLOWED_TYPES = createAllowedTypes();
+
+    private static Map<String, String> createAllowedTypes() {
+        Map<String, String> types = new java.util.HashMap<>();
+
+        types.put("image/jpeg", ".jpg");
+        types.put("image/png", ".png");
+        types.put("image/webp", ".webp");
+        types.put("image/gif", ".gif");
+
+        types.put("audio/mpeg", ".mp3");
+        types.put("audio/mp4", ".m4a");
+        types.put("audio/wav", ".wav");
+        types.put("audio/ogg", ".ogg");
+        types.put("audio/webm", ".webm");
+
+        types.put("video/mp4", ".mp4");
+        types.put("video/webm", ".webm");
+        types.put("video/quicktime", ".mov");
+
+        return java.util.Collections.unmodifiableMap(types);
+    }
 
     public String store(MultipartFile file) {
 
