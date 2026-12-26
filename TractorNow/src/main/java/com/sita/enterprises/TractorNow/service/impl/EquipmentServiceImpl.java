@@ -10,6 +10,7 @@ import com.sita.enterprises.TractorNow.repository.UserRepository;
 import com.sita.enterprises.TractorNow.service.EquipmentService;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -468,6 +469,49 @@ public class EquipmentServiceImpl implements EquipmentService {
         Equipment saved = equipmentRepository.save(equipment);
 
         return toResponse(saved);
+    }
+
+    @Transactional
+    public List<Equipment> saveMultipleEquipment(
+            List<EquipmentRequest> requests,
+            Authentication authentication) {
+
+        User owner = getAuthenticatedOwner(authentication);
+
+        List<Equipment> equipmentList = requests.stream()
+                .map(request -> {
+                    Equipment equipment = new Equipment();
+
+                    equipment.setName(request.getName());
+                    equipment.setType(request.getType());
+                    equipment.setDescription(request.getDescription());
+                    equipment.setPricePerHour(request.getPricePerHour());
+                    equipment.setVillage(request.getVillage());
+                    equipment.setImageUrl(request.getImageUrl());
+                    equipment.setAvailable(request.getAvailable());
+                    equipment.setOwner(owner);
+
+                    return equipment;
+                })
+                .toList();
+
+        return equipmentRepository.saveAll(equipmentList);
+    }
+
+    private User getAuthenticatedOwner(Authentication authentication) {
+
+        if (authentication == null || !authentication.isAuthenticated()) {
+            throw new RuntimeException("User is not authenticated");
+        }
+
+        String email = authentication.getName();
+        System.out.println("Authenticated name: " + authentication.getName());
+        System.out.println("Authorities: " + authentication.getAuthorities());
+        System.out.println("Principal: " + authentication.getPrincipal());
+
+        return userRepository.findByEmail(email)
+                .orElseThrow(() ->
+                        new RuntimeException("Owner not found"));
     }
 
 

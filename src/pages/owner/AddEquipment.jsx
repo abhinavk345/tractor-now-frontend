@@ -1,767 +1,1194 @@
 
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
 
 import api from "../../services/AuthService";
-import MediaUploader from "../../components/media/MediaUploader";
-import MediaImage from "../../components/media/MediaImage";
+import { uploadMediaFile } from "../../services/MediaService";
 
 import "./AddEquipment.css";
 
-const initialForm = {
-  name: "",
-  type: "",
-  description: "",
-  pricePerHour: "",
-  operatorAvailable: false,
-  village: "",
-  district: "",
-  state: "",
-  pincode: "",
-  latitude: "",
-  longitude: "",
-  available: true,
+const EMPTY_FORM = {
+    name: "",
+    type: "",
+    description: "",
+    pricePerHour: "",
+    operatorAvailable: false,
+    village: "",
+    district: "",
+    state: "",
+    pincode: "",
+    latitude: "",
+    longitude: "",
+    imageUrl: "",
+    imageFile: null,
+    imagePreview: "",
+    available: true
+};
+
+const createEquipmentForm = () => ({
+    ...EMPTY_FORM,
+    id: `${Date.now()}-${Math.random()}`
+});
+
+const extractList = (response) => {
+    const body = response?.data ?? response;
+
+    if (Array.isArray(body)) return body;
+    if (Array.isArray(body?.data)) return body.data;
+    if (Array.isArray(body?.content)) return body.content;
+    if (Array.isArray(body?.categories)) return body.categories;
+
+    return [];
 };
 
 const AddEquipment = () => {
-  const navigate = useNavigate();
+    const navigate = useNavigate();
 
-  const [form, setForm] = useState(initialForm);
-  const [loading, setLoading] = useState(false);
-  const [locationLoading, setLocationLoading] = useState(false);
-  const [uploadedMedia, setUploadedMedia] = useState(null);
-  const [locationMessage, setLocationMessage] = useState("");
+    const [forms, setForms] = useState([createEquipmentForm()]);
+    const [categories, setCategories] = useState([]);
+    const [categoriesLoading, setCategoriesLoading] = useState(true);
+    const [categoriesError, setCategoriesError] = useState("");
+    const [loading, setLoading] = useState(false);
+    const [locationLoadingId, setLocationLoadingId] = useState(null);
 
-  // Get logged-in owner ID
-  const getOwnerId = () => {
-    try {
-      const user = JSON.parse(localStorage.getItem("user") || "{}");
+    const previewUrlsRef = useRef(new Set());
 
-      return user.id || user.userId || user.user?.id || null;
-    } catch (error) {
-      console.error("Unable to read owner information:", error);
-      return null;
-    }
-  };
+    // -----------------------------------------
+    // CLEANUP IMAGE PREVIEWS
+    // -----------------------------------------
+    useEffect(() => {
+        return () => {
+            previewUrlsRef.current.forEach((url) => {
+                URL.revokeObjectURL(url);
+            });
 
-  // Common form handler
-  const handleChange = (e) => {
-    const { name, value, type, checked } = e.target;
+            previewUrlsRef.current.clear();
+        };
+    }, []);
 
-    setForm((prev) => ({
-      ...prev,
-      [name]: type === "checkbox" ? checked : value,
-    }));
-  };
+    // -----------------------------------------
+    // LOAD CATEGORIES
+    // -----------------------------------------
+    useEffect(() => {
+        let active = true;
 
-  // Handle successful MediaFile upload
-  const handleMediaUpload = (media) => {
-    if (!media?.fileUrl) {
-      Swal.fire(
-        "Upload Error",
-        "The server did not return a valid image URL.",
-        "error"
-      );
-      return;
-    }
+        const loadCategories = async () => {
+            try {
+                setCategoriesLoading(true);
+                setCategoriesError("");
 
-    setUploadedMedia(media);
+                const response = await api.get(
+                    "/equipment-category-images"
+                );
 
-    Swal.fire({
-      icon: "success",
-      title: "Image Uploaded",
-      text: "Your equipment image has been uploaded successfully.",
-      timer: 1500,
-      showConfirmButton: false,
-    });
-  };
+                const rows = extractList(response).filter(
+                    (category) =>
+                        category?.active !== false &&
+                        category?.name
+                );
 
-  // Remove uploaded image
-  const handleRemoveImage = () => {
-    setUploadedMedia(null);
-  };
+                if (active) {
+                    setCategories(rows);
+                }
+            } catch (error) {
+                console.error(
+                    "Equipment category error:",
+                    error
+                );
 
-  // Reverse geocoding
-  const reverseGeocode = async (latitude, longitude) => {
-    const url = new URL(
-      "https://nominatim.openstreetmap.org/reverse"
-    );
+                if (active) {
+                    setCategoriesError(
+                        error.response?.data?.message ||
+                        "Unable to load equipment categories."
+                    );
+                }
+            } finally {
+                if (active) {
+                    setCategoriesLoading(false);
+                }
+            }
+        };
 
-    url.search = new URLSearchParams({
-      format: "jsonv2",
-      lat: latitude,
-      lon: longitude,
-      addressdetails: "1",
-      zoom: "18",
-    }).toString();
+        loadCategories();
 
-    const response = await fetch(url.toString(), {
-      headers: {
-        Accept: "application/json",
-      },
-    });
+        return () => {
+            active = false;
+        };
+    }, []);
 
-    if (!response.ok) {
-      throw new Error(
-        "Unable to identify your address. Please try again."
-      );
-    }
-
-    const data = await response.json();
-
-    if (!data?.address) {
-      throw new Error("Address details could not be found.");
-    }
-
-    const address = data.address;
-
-    return {
-      village:
-        address.village ||
-        address.town ||
-        address.city ||
-        address.municipality ||
-        address.hamlet ||
-        address.suburb ||
-        address.neighbourhood ||
-        "",
-      district:
-        address.state_district ||
-        address.district ||
-        address.county ||
-        "",
-      state: address.state || "",
-      pincode: address.postcode || "",
+    // -----------------------------------------
+    // UPDATE FORM FIELD
+    // -----------------------------------------
+    const updateField = (id, name, value) => {
+        setForms((previous) =>
+            previous.map((form) =>
+                form.id === id
+                    ? { ...form, [name]: value }
+                    : form
+            )
+        );
     };
-  };
 
-  // Detect current location
-  const handleCurrentLocation = () => {
-    if (!navigator.geolocation) {
-      Swal.fire(
-        "Unavailable",
-        "GPS is not supported by this browser.",
-        "warning"
-      );
-      return;
-    }
+    const handleChange = (id, event) => {
+        const { name, value, type, checked } = event.target;
 
-    setLocationLoading(true);
-    setLocationMessage("Detecting your location...");
+        updateField(
+            id,
+            name,
+            type === "checkbox" ? checked : value
+        );
+    };
 
-    navigator.geolocation.getCurrentPosition(
-      async (position) => {
-        try {
-          const latitude = position.coords.latitude;
-          const longitude = position.coords.longitude;
+    // -----------------------------------------
+    // IMAGE SELECTION
+    // -----------------------------------------
+    const handleImageSelect = (id, event) => {
+        const file = event.target.files?.[0];
 
-          setLocationMessage(
-            "Finding village, district and PIN code..."
-          );
+        event.target.value = "";
 
-          const address = await reverseGeocode(
-            latitude,
-            longitude
-          );
+        if (!file) return;
 
-          setForm((prev) => ({
-            ...prev,
-            village: address.village || prev.village,
-            district: address.district || prev.district,
-            state: address.state || prev.state,
-            pincode: address.pincode || prev.pincode,
-            latitude: String(latitude),
-            longitude: String(longitude),
-          }));
+        const allowedTypes = [
+            "image/jpeg",
+            "image/png",
+            "image/webp"
+        ];
 
-          setLocationMessage(
-            "Location detected successfully!"
-          );
+        if (!allowedTypes.includes(file.type)) {
+            Swal.fire(
+                "Invalid Image",
+                "Select a JPG, PNG or WEBP image.",
+                "warning"
+            );
+            return;
+        }
 
-          await Swal.fire({
-            icon: "success",
-            title: "Location Detected!",
-            text:
-              "Location details have been filled automatically. Please verify them before submitting.",
-            confirmButtonColor: "#198754",
-          });
-        } catch (error) {
-          console.error("Reverse geocoding error:", error);
+        if (file.size === 0 || file.size > 5 * 1024 * 1024) {
+            Swal.fire(
+                "Invalid Image Size",
+                "Image must be greater than 0 and no larger than 5 MB.",
+                "warning"
+            );
+            return;
+        }
 
-          setForm((prev) => ({
-            ...prev,
-            latitude: String(position.coords.latitude),
-            longitude: String(position.coords.longitude),
-          }));
+        const oldForm = forms.find((item) => item.id === id);
 
-          setLocationMessage(
-            "Coordinates detected, but address lookup failed."
-          );
+        if (oldForm?.imagePreview?.startsWith("blob:")) {
+            URL.revokeObjectURL(oldForm.imagePreview);
+            previewUrlsRef.current.delete(oldForm.imagePreview);
+        }
 
-          Swal.fire({
+        const previewUrl = URL.createObjectURL(file);
+        previewUrlsRef.current.add(previewUrl);
+
+        setForms((previous) =>
+            previous.map((form) =>
+                form.id === id
+                    ? {
+                        ...form,
+                        imageFile: file,
+                        imagePreview: previewUrl,
+                        imageUrl: ""
+                    }
+                    : form
+            )
+        );
+    };
+
+    // -----------------------------------------
+    // REMOVE IMAGE
+    // -----------------------------------------
+    const handleRemoveImage = (id) => {
+        const selected = forms.find((item) => item.id === id);
+
+        if (selected?.imagePreview?.startsWith("blob:")) {
+            URL.revokeObjectURL(selected.imagePreview);
+            previewUrlsRef.current.delete(selected.imagePreview);
+        }
+
+        setForms((previous) =>
+            previous.map((form) =>
+                form.id === id
+                    ? {
+                        ...form,
+                        imageFile: null,
+                        imagePreview: "",
+                        imageUrl: ""
+                    }
+                    : form
+            )
+        );
+    };
+
+    // -----------------------------------------
+    // ADD ANOTHER FORM
+    // -----------------------------------------
+    const handleAddMore = () => {
+        setForms((previous) => [
+            ...previous,
+            createEquipmentForm()
+        ]);
+    };
+
+    // -----------------------------------------
+    // REMOVE FORM
+    // -----------------------------------------
+    const handleRemove = async (id) => {
+        if (forms.length === 1) {
+            Swal.fire(
+                "Required",
+                "At least one equipment form must remain.",
+                "info"
+            );
+            return;
+        }
+
+        const result = await Swal.fire({
+            title: "Remove this equipment?",
+            text: "Its entered details will be lost.",
             icon: "warning",
-            title: "Address Lookup Failed",
-            text:
-              error.message ||
-              "Please enter your address manually.",
-          });
-        } finally {
-          setLocationLoading(false);
+            showCancelButton: true,
+            confirmButtonText: "Yes, Remove",
+            cancelButtonText: "Keep It",
+            confirmButtonColor: "#dc3545",
+            reverseButtons: true
+        });
+
+        if (!result.isConfirmed) return;
+
+        const selected = forms.find((item) => item.id === id);
+
+        if (selected?.imagePreview?.startsWith("blob:")) {
+            URL.revokeObjectURL(selected.imagePreview);
+            previewUrlsRef.current.delete(selected.imagePreview);
         }
-      },
-      (error) => {
-        setLocationLoading(false);
-        setLocationMessage("");
 
-        let message =
-          "Unable to get your current location.";
+        setForms((previous) =>
+            previous.filter((form) => form.id !== id)
+        );
+    };
 
-        if (error.code === error.PERMISSION_DENIED) {
-          message =
-            "Location permission was denied. Please allow location access.";
-        } else if (
-          error.code === error.POSITION_UNAVAILABLE
+    // -----------------------------------------
+    // CURRENT LOCATION
+    // -----------------------------------------
+    const handleCurrentLocation = (id) => {
+        if (!navigator.geolocation) {
+            Swal.fire(
+                "Unavailable",
+                "Your browser does not support location services.",
+                "warning"
+            );
+            return;
+        }
+
+        setLocationLoadingId(id);
+
+        navigator.geolocation.getCurrentPosition(
+            async ({ coords }) => {
+                const latitude = String(coords.latitude);
+                const longitude = String(coords.longitude);
+
+                const applyLocation = (address = {}) => {
+                    const village =
+                        address.village ||
+                        address.town ||
+                        address.city ||
+                        address.municipality ||
+                        address.hamlet ||
+                        address.suburb ||
+                        "";
+
+                    const district =
+                        address.state_district ||
+                        address.district ||
+                        address.county ||
+                        "";
+
+                    const state = address.state || "";
+
+                    const digits = (address.postcode || "")
+                        .replace(/\D/g, "");
+
+                    setForms((previous) =>
+                        previous.map((form) =>
+                            form.id === id
+                                ? {
+                                    ...form,
+                                    latitude,
+                                    longitude,
+                                    village: village || form.village,
+                                    district: district || form.district,
+                                    state: state || form.state,
+                                    pincode:
+                                        digits.length >= 6
+                                            ? digits.slice(0, 6)
+                                            : form.pincode
+                                }
+                                : form
+                        )
+                    );
+                };
+
+                try {
+                    const response = await fetch(
+                        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}&addressdetails=1`,
+                        {
+                            headers: {
+                                "Accept-Language": "en"
+                            }
+                        }
+                    );
+
+                    if (!response.ok) {
+                        throw new Error("Address lookup failed.");
+                    }
+
+                    const data = await response.json();
+
+                    applyLocation(data.address || {});
+
+                    Swal.fire(
+                        "Location Detected",
+                        "Please verify the detected address.",
+                        "success"
+                    );
+                } catch (error) {
+                    console.error("Location lookup error:", error);
+
+                    applyLocation();
+
+                    Swal.fire(
+                        "Coordinates Retrieved",
+                        "GPS coordinates were filled. Enter the address manually.",
+                        "info"
+                    );
+                } finally {
+                    setLocationLoadingId(null);
+                }
+            },
+            (error) => {
+                console.error("Geolocation error:", error);
+                setLocationLoadingId(null);
+
+                Swal.fire(
+                    "Location Error",
+                    "Please check your browser location permission.",
+                    "error"
+                );
+            },
+            {
+                enableHighAccuracy: true,
+                timeout: 15000,
+                maximumAge: 0
+            }
+        );
+    };
+
+    // -----------------------------------------
+    // CANCEL
+    // -----------------------------------------
+    const handleCancel = async () => {
+        if (loading) return;
+
+        const result = await Swal.fire({
+            title: "Cancel adding equipment?",
+            text: "All entered details will be lost.",
+            icon: "warning",
+            showCancelButton: true,
+            confirmButtonText: "Yes, Cancel",
+            cancelButtonText: "Continue Editing",
+            confirmButtonColor: "#dc3545",
+            reverseButtons: true
+        });
+
+        if (result.isConfirmed) {
+            navigate("/owner/equipment");
+        }
+    };
+
+    // -----------------------------------------
+    // VALIDATE AND PREPARE PAYLOAD
+    // -----------------------------------------
+    const preparePayload = (form) => {
+        if (!form.name.trim()) {
+            return { error: "Enter equipment name." };
+        }
+
+        if (!form.type) {
+            return { error: "Select equipment category." };
+        }
+
+        if (
+            !form.pricePerHour ||
+            !Number.isFinite(Number(form.pricePerHour)) ||
+            Number(form.pricePerHour) <= 0
         ) {
-          message = "Your current location is unavailable.";
-        } else if (error.code === error.TIMEOUT) {
-          message =
-            "Location request timed out. Please try again.";
+            return { error: "Enter a valid hourly price." };
         }
 
-        Swal.fire("Location Error", message, "error");
-      },
-      {
-        enableHighAccuracy: true,
-        timeout: 20000,
-        maximumAge: 0,
-      }
-    );
-  };
+        if (!form.village.trim()) {
+            return { error: "Enter village or town." };
+        }
 
-  // Submit equipment
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+        const category = categories.find(
+            (item) =>
+                String(item.name).toUpperCase() === form.type
+        );
 
-    // 1. Validate equipment name
-    if (!form.name.trim()) {
-      Swal.fire(
-        "Required",
-        "Please enter equipment name.",
-        "warning"
-      );
-      return;
-    }
+        if (!category) {
+            return { error: "Select a valid equipment category." };
+        }
 
-    // 2. Validate equipment type
-    if (!form.type.trim()) {
-      Swal.fire(
-        "Required",
-        "Please select equipment type.",
-        "warning"
-      );
-      return;
-    }
+        return {
+            payload: {
+                name: form.name.trim(),
+                type: String(category.name).trim().toUpperCase(),
+                description: form.description.trim(),
+                pricePerHour: Number(form.pricePerHour),
+                operatorAvailable: form.operatorAvailable,
+                village: form.village.trim(),
+                district: form.district.trim() || null,
+                state: form.state.trim() || null,
+                pincode: form.pincode.trim() || null,
+                latitude:
+                    form.latitude === ""
+                        ? null
+                        : Number(form.latitude),
+                longitude:
+                    form.longitude === ""
+                        ? null
+                        : Number(form.longitude),
+                imageUrl: form.imageUrl.trim() || null,
+                available: form.available
+            }
+        };
+    };
 
-    // 3. Validate hourly price
-    if (
-      !form.pricePerHour ||
-      Number(form.pricePerHour) <= 0
-    ) {
-      Swal.fire(
-        "Invalid Price",
-        "Enter a valid hourly price.",
-        "warning"
-      );
-      return;
-    }
+    // -----------------------------------------
+    // UPLOAD ONE IMAGE
+    // -----------------------------------------
+    const uploadEquipmentImage = async (file) => {
+        const result = await uploadMediaFile(
+            file,
+            "EQUIPMENT"
+        );
 
-    // 4. Validate location
-    if (!form.village.trim()) {
-      Swal.fire(
-        "Required",
-        "Please enter village/location.",
-        "warning"
-      );
-      return;
-    }
+        const imageUrl =
+            result?.fileUrl ||
+            result?.data?.fileUrl ||
+            result?.url ||
+            null;
 
-    // 5. Validate owner
-    const ownerId = getOwnerId();
+        if (!imageUrl) {
+            throw new Error(
+                "Image upload did not return a file URL."
+            );
+        }
 
-    if (!ownerId) {
-      Swal.fire(
-        "Login Required",
-        "Owner information not found. Please login again.",
-        "warning"
-      );
-      return;
-    }
+        return imageUrl;
+    };
 
-    // 6. Validate uploaded MediaFile
-    if (!uploadedMedia?.fileUrl) {
-      Swal.fire(
-        "Image Required",
-        "Please upload an equipment image.",
-        "warning"
-      );
-      return;
-    }
+    // -----------------------------------------
+    // UPLOAD IMAGES AND BUILD JSON ARRAY
+    // -----------------------------------------
+    const prepareBulkEquipmentList = async (prepared) => {
+        return Promise.all(
+            prepared.map(async (item) => {
+                const payload = { ...item.result.payload };
 
-    try {
-      setLoading(true);
+                let uploadedImageUrl = null;
 
-      // 7. Create multipart FormData
-      const payload = new FormData();
+                if (item.form.imageFile) {
+                    uploadedImageUrl = await uploadEquipmentImage(
+                        item.form.imageFile
+                    );
 
-      payload.append("name", form.name.trim());
-      payload.append(
-        "type",
-        form.type.trim().toUpperCase()
-      );
-      payload.append(
-        "description",
-        form.description.trim()
-      );
-      payload.append(
-        "pricePerHour",
-        String(Number(form.pricePerHour))
-      );
-      payload.append(
-        "operatorAvailable",
-        String(form.operatorAvailable)
-      );
-      payload.append("village", form.village.trim());
-      payload.append("district", form.district.trim());
-      payload.append("state", form.state.trim());
-      payload.append("pincode", form.pincode.trim());
-      payload.append("latitude", form.latitude || "");
-      payload.append("longitude", form.longitude || "");
-      payload.append("ownerId", String(Number(ownerId)));
-      payload.append("available", String(form.available));
+                    payload.imageUrl = uploadedImageUrl;
+                }
 
-      // 8. Send MediaFile URL instead of the original file
-      payload.append("imageUrl", uploadedMedia.fileUrl);
+                return {
+                    id: item.form.id,
+                    payload,
+                    uploadedImageUrl
+                };
+            })
+        );
+    };
 
-      // Debug FormData
-      console.log(
-        "========== EQUIPMENT FORMDATA =========="
-      );
+    // -----------------------------------------
+    // SAVE ALL EQUIPMENT
+    // -----------------------------------------
+    const handleSubmit = async (event) => {
+        event.preventDefault();
 
-      for (const [key, value] of payload.entries()) {
-        console.log(key, value);
-      }
+        if (loading) return;
 
-      console.log(
-        "Uploaded MediaFile:",
-        uploadedMedia
-      );
+        const prepared = forms.map((form, index) => ({
+            index,
+            form,
+            result: preparePayload(form)
+        }));
 
-      console.log(
-        "========================================"
-      );
+        const invalidItems = prepared.filter(
+            (item) => item.result.error
+        );
 
-      // 9. Submit equipment
-      // Do not manually set Content-Type.
-      // Axios must generate the multipart boundary.
-      const response = await api.post(
-        "/equipment",
-        payload
-      );
+        if (invalidItems.length > 0) {
+            const messages = invalidItems
+                .map(
+                    (item) =>
+                        `Equipment ${item.index + 1}: ${item.result.error}`
+                )
+                .join("\n");
 
-      // 10. Success
-      await Swal.fire({
-        icon: "success",
-        title: "Equipment Added!",
-        text:
-          response.data?.message ||
-          "Your equipment has been successfully listed.",
-        confirmButtonColor: "#198754",
-      });
+            Swal.fire({
+                icon: "warning",
+                title: "Complete All Equipment Forms",
+                text: messages
+            });
 
-      // 11. Reset form
-      setForm({ ...initialForm });
-      setUploadedMedia(null);
-      setLocationMessage("");
+            return;
+        }
 
-      // 12. Navigate
-      navigate("/owner/equipment");
-    } catch (error) {
-      console.error("Add equipment error:", error);
-      console.error(
-        "Backend response:",
-        error.response?.data
-      );
-      console.error(
-        "HTTP status:",
-        error.response?.status
-      );
+        const confirmation = await Swal.fire({
+            title: "Save Equipment?",
+            text: `You are about to save ${forms.length} equipment item(s).`,
+            icon: "question",
+            showCancelButton: true,
+            confirmButtonText: "Yes, Save",
+            cancelButtonText: "Review Details",
+            confirmButtonColor: "#198754",
+            reverseButtons: true
+        });
 
-      Swal.fire({
-        icon: "error",
-        title: "Unable to Add Equipment",
-        text:
-          error.response?.data?.message ||
-          error.response?.data?.error ||
-          error.message ||
-          "Something went wrong. Please try again.",
-        confirmButtonColor: "#d33",
-      });
-    } finally {
-      setLoading(false);
-    }
-  };
+        if (!confirmation.isConfirmed) return;
 
-  return (
-    <div className="add-equipment-page">
-      {/* Header */}
-      <div className="add-equipment-header">
-        <div>
-          <span className="add-equipment-eyebrow">
-            OWNER DASHBOARD
-          </span>
+        setLoading(true);
 
-          <h1>🚜 Add Equipment</h1>
+        try {
+            // STEP 1: Upload images separately as multipart.
+            let equipmentList;
 
-          <p>
-            List your agricultural equipment for nearby
-            farmers.
-          </p>
-        </div>
+            try {
+                equipmentList =
+                    await prepareBulkEquipmentList(prepared);
+            } catch (uploadError) {
+                console.error(
+                    "Equipment image upload error:",
+                    uploadError
+                );
 
-        <button
-          type="button"
-          className="back-equipment-btn"
-          onClick={() => navigate("/owner/equipment")}
-        >
-          ← My Equipment
-        </button>
-      </div>
+                await Swal.fire({
+                    icon: "error",
+                    title: "Image Upload Failed",
+                    text:
+                        uploadError.response?.data?.message ||
+                        uploadError.message ||
+                        "Unable to upload equipment images."
+                });
 
-      <form
-        className="add-equipment-form"
-        onSubmit={handleSubmit}
-      >
-        {/* Equipment Details */}
-        <div className="equipment-form-section">
-          <h2>Equipment Details</h2>
+                return;
+            }
 
-          <p>
-            Enter the basic information about your equipment.
-          </p>
+            // STEP 2: Preserve uploaded image URLs for retry.
+            setForms((previous) =>
+                previous.map((form) => {
+                    const uploaded = equipmentList.find(
+                        (item) => item.id === form.id
+                    );
 
-          <div className="equipment-form-grid">
-            <div className="equipment-field">
-              <label htmlFor="equipment-name">
-                Equipment Name{" "}
-                <span className="required-star">*</span>
-              </label>
+                    if (!uploaded?.uploadedImageUrl) {
+                        return form;
+                    }
 
-              <input
-                id="equipment-name"
-                type="text"
-                name="name"
-                value={form.name}
-                onChange={handleChange}
-                placeholder="e.g. Mahindra 575 DI Tractor"
-                required
-              />
+                    if (form.imagePreview?.startsWith("blob:")) {
+                        URL.revokeObjectURL(form.imagePreview);
+                        previewUrlsRef.current.delete(
+                            form.imagePreview
+                        );
+                    }
+
+                    return {
+                        ...form,
+                        imageUrl: uploaded.uploadedImageUrl,
+                        imageFile: null,
+                        imagePreview: uploaded.uploadedImageUrl
+                    };
+                })
+            );
+
+            // STEP 3: Build a plain JSON array.
+            const requestPayload = equipmentList.map(
+                (item) => item.payload
+            );
+
+            console.log(
+                "Bulk equipment JSON payload:",
+                requestPayload
+            );
+
+            // STEP 4: Send JSON, NOT FormData.
+            const response = await api.post(
+                "/equipment/bulk",
+                requestPayload,
+                {
+                    headers: {
+                        "Content-Type": "application/json",
+                        Accept: "application/json"
+                    }
+                }
+            );
+
+            console.log(
+                "Bulk equipment saved:",
+                response.data
+            );
+
+            await Swal.fire({
+                icon: "success",
+                title: "Equipment Added Successfully!",
+                text: `${equipmentList.length} equipment item(s) saved.`,
+                confirmButtonColor: "#198754"
+            });
+
+            navigate("/owner/equipment");
+
+        } catch (error) {
+            console.error(
+                "Bulk equipment save error:",
+                error
+            );
+
+            const status = error.response?.status;
+
+            let message =
+                error.response?.data?.message ||
+                error.response?.data?.error ||
+                error.message ||
+                "Unable to save equipment.";
+
+            if (status === 403) {
+                message =
+                    "Access denied. Check the JWT token, authenticated owner and Spring Security permissions.";
+            } else if (status === 415) {
+                message =
+                    "Unsupported Media Type. The bulk API must receive application/json.";
+            } else if (status === 400) {
+                message =
+                    error.response?.data?.message ||
+                    "Invalid equipment data. Check the request fields and validation rules.";
+            }
+
+            Swal.fire({
+                icon: "error",
+                title: "Unable to Save Equipment",
+                text: message,
+                confirmButtonColor: "#d33"
+            });
+
+        } finally {
+            setLoading(false);
+        }
+    };
+
+    // -----------------------------------------
+    // RENDER
+    // -----------------------------------------
+    return (
+        <div className="add-equipment-page">
+
+            <div className="add-equipment-header">
+                <div>
+                    <span className="add-equipment-eyebrow">
+                        OWNER DASHBOARD
+                    </span>
+
+                    <h1>Add Equipment</h1>
+
+                    <p>
+                        Add one or multiple agricultural equipment
+                        items to your listings.
+                    </p>
+                </div>
+
+                <button
+                    type="button"
+                    className="back-equipment-btn"
+                    onClick={handleCancel}
+                    disabled={loading}
+                >
+                    My Equipment
+                </button>
             </div>
 
-            <div className="equipment-field">
-              <label htmlFor="equipment-type">
-                Equipment Type{" "}
-                <span className="required-star">*</span>
-              </label>
-
-              <select
-                id="equipment-type"
-                name="type"
-                value={form.type}
-                onChange={handleChange}
-                required
-              >
-                <option value="">
-                  -- Select Equipment Type --
-                </option>
-                <option value="TRACTOR">Tractor</option>
-                <option value="ROTAVATOR">Rotavator</option>
-                <option value="CULTIVATOR">Cultivator</option>
-                <option value="HARVESTER">Harvester</option>
-                <option value="THRESHER">Thresher</option>
-                <option value="SEED_DRILL">Seed Drill</option>
-                <option value="PLOUGH">Plough</option>
-                <option value="SPRAYER">Sprayer</option>
-                <option value="WATER_PUMP">Water Pump</option>
-                <option value="OTHER">Other</option>
-              </select>
-            </div>
-
-            <div className="equipment-field">
-              <label htmlFor="pricePerHour">
-                Price Per Hour (₹){" "}
-                <span className="required-star">*</span>
-              </label>
-
-              <input
-                id="pricePerHour"
-                type="number"
-                name="pricePerHour"
-                value={form.pricePerHour}
-                onChange={handleChange}
-                placeholder="e.g. 800"
-                min="1"
-                step="0.01"
-                required
-              />
-            </div>
-
-            <div className="equipment-field">
-              <label>Operator Availability</label>
-
-              <label className="equipment-checkbox">
-                <input
-                  type="checkbox"
-                  name="operatorAvailable"
-                  checked={form.operatorAvailable}
-                  onChange={handleChange}
-                />
-
-                <span>
-                  Operator available with equipment
-                </span>
-              </label>
-            </div>
-          </div>
-
-          <div className="equipment-field equipment-description-field">
-            <label htmlFor="description">
-              Description
-            </label>
-
-            <textarea
-              id="description"
-              name="description"
-              value={form.description}
-              onChange={handleChange}
-              placeholder="Enter equipment details, condition, features, etc."
-              rows="4"
-            />
-          </div>
-        </div>
-
-        {/* Equipment Image - MediaFile API */}
-        <div className="equipment-form-section">
-          <h2>Equipment Image</h2>
-
-          <p>
-            Upload an equipment photo. The image will be
-            stored using the MediaFile service.
-          </p>
-
-          {!uploadedMedia ? (
-            <div className="equipment-field">
-              <label>
-                Select Equipment Image{" "}
-                <span className="required-star">*</span>
-              </label>
-
-              <MediaUploader
-                category="EQUIPMENT"
-                maxSizeMB={5}
-                onUpload={handleMediaUpload}
-              />
-
-              <small>
-                Select an image file. Maximum file size: 5 MB.
-              </small>
-            </div>
-          ) : (
-            <div className="equipment-image-preview">
-              <MediaImage
-                media={uploadedMedia}
-                alt="Uploaded equipment"
-              />
-
-              <p>
-                <strong>Image uploaded successfully.</strong>
-              </p>
-
-              <button
-                type="button"
-                className="cancel-equipment-btn"
-                onClick={handleRemoveImage}
-                disabled={loading}
-              >
-                Remove Image
-              </button>
-            </div>
-          )}
-        </div>
-
-        {/* Equipment Location */}
-        <div className="equipment-form-section">
-          <h2>Equipment Location</h2>
-
-          <p>
-            Detect your current location to automatically
-            fill your address and GPS coordinates.
-          </p>
-
-          <button
-            type="button"
-            className="current-location-btn"
-            onClick={handleCurrentLocation}
-            disabled={locationLoading}
-          >
-            📍
-            {locationLoading
-              ? " Detecting Location..."
-              : " Detect & Fill Location"}
-          </button>
-
-          {locationMessage && (
-            <p
-              className="location-status-message"
-              role="status"
+            <form
+                className="add-equipment-form"
+                onSubmit={handleSubmit}
             >
-              {locationMessage}
-            </p>
-          )}
+                {forms.map((form, index) => {
+                    const prefix = `equipment-${form.id}`;
 
-          <div className="equipment-form-grid">
-            <div className="equipment-field">
-              <label htmlFor="village">
-                Village / Location{" "}
-                <span className="required-star">*</span>
-              </label>
+                    const imageSource =
+                        form.imagePreview || form.imageUrl;
 
-              <input
-                id="village"
-                type="text"
-                name="village"
-                value={form.village}
-                onChange={handleChange}
-                placeholder="Village / Town"
-                required
-              />
-            </div>
+                    return (
+                        <div
+                            className="equipment-item-card"
+                            key={form.id}
+                        >
+                            <div className="equipment-item-header">
+                                <div>
+                                    <span className="equipment-item-number">
+                                        EQUIPMENT {index + 1}
+                                    </span>
 
-            <div className="equipment-field">
-              <label htmlFor="district">District</label>
+                                    <h2>Equipment Information</h2>
+                                </div>
 
-              <input
-                id="district"
-                type="text"
-                name="district"
-                value={form.district}
-                onChange={handleChange}
-                placeholder="District"
-              />
-            </div>
+                                {forms.length > 1 && (
+                                    <button
+                                        type="button"
+                                        className="remove-equipment-btn"
+                                        onClick={() => handleRemove(form.id)}
+                                        disabled={loading}
+                                    >
+                                        Remove
+                                    </button>
+                                )}
+                            </div>
 
-            <div className="equipment-field">
-              <label htmlFor="state">State</label>
+                            <div className="equipment-form-section">
+                                <div className="equipment-form-grid">
 
-              <input
-                id="state"
-                type="text"
-                name="state"
-                value={form.state}
-                onChange={handleChange}
-                placeholder="State"
-              />
-            </div>
+                                    <div className="equipment-field">
+                                        <label htmlFor={`${prefix}-name`}>
+                                            Equipment Name *
+                                        </label>
 
-            <div className="equipment-field">
-              <label htmlFor="pincode">Pincode</label>
+                                        <input
+                                            id={`${prefix}-name`}
+                                            name="name"
+                                            value={form.name}
+                                            onChange={(e) =>
+                                                handleChange(form.id, e)
+                                            }
+                                            required
+                                            disabled={loading}
+                                            placeholder="Enter equipment name"
+                                        />
+                                    </div>
 
-              <input
-                id="pincode"
-                type="text"
-                name="pincode"
-                value={form.pincode}
-                onChange={handleChange}
-                placeholder="6-digit pincode"
-                maxLength="6"
-                pattern="[0-9]{6}"
-              />
-            </div>
-          </div>
+                                    <div className="equipment-field">
+                                        <label htmlFor={`${prefix}-type`}>
+                                            Equipment Category *
+                                        </label>
 
-          <div className="equipment-form-grid coordinates-grid">
-            <div className="equipment-field">
-              <label htmlFor="latitude">Latitude</label>
+                                        <select
+                                            id={`${prefix}-type`}
+                                            name="type"
+                                            value={form.type}
+                                            onChange={(e) =>
+                                                handleChange(form.id, e)
+                                            }
+                                            required
+                                            disabled={
+                                                loading ||
+                                                categoriesLoading ||
+                                                categories.length === 0
+                                            }
+                                        >
+                                            <option value="">
+                                                {categoriesLoading
+                                                    ? "Loading categories..."
+                                                    : "Select category"}
+                                            </option>
 
-              <input
-                id="latitude"
-                type="number"
-                step="any"
-                name="latitude"
-                value={form.latitude}
-                onChange={handleChange}
-                placeholder="Latitude"
-              />
-            </div>
+                                            {categories.map((category) => (
+                                                <option
+                                                    key={
+                                                        category.id ??
+                                                        category.name
+                                                    }
+                                                    value={String(
+                                                        category.name
+                                                    ).toUpperCase()}
+                                                >
+                                                    {category.name}
+                                                </option>
+                                            ))}
+                                        </select>
 
-            <div className="equipment-field">
-              <label htmlFor="longitude">Longitude</label>
+                                        {categoriesError && (
+                                            <small role="alert">
+                                                {categoriesError}
+                                            </small>
+                                        )}
+                                    </div>
 
-              <input
-                id="longitude"
-                type="number"
-                step="any"
-                name="longitude"
-                value={form.longitude}
-                onChange={handleChange}
-                placeholder="Longitude"
-              />
-            </div>
-          </div>
+                                    <div className="equipment-field full-width">
+                                        <label htmlFor={`${prefix}-description`}>
+                                            Description
+                                        </label>
+
+                                        <textarea
+                                            id={`${prefix}-description`}
+                                            name="description"
+                                            value={form.description}
+                                            onChange={(e) =>
+                                                handleChange(form.id, e)
+                                            }
+                                            rows={4}
+                                            disabled={loading}
+                                            placeholder="Enter equipment details..."
+                                        />
+                                    </div>
+
+                                    <div className="equipment-field">
+                                        <label htmlFor={`${prefix}-price`}>
+                                            Price Per Hour *
+                                        </label>
+
+                                        <input
+                                            id={`${prefix}-price`}
+                                            type="number"
+                                            name="pricePerHour"
+                                            value={form.pricePerHour}
+                                            onChange={(e) =>
+                                                handleChange(form.id, e)
+                                            }
+                                            min="0.01"
+                                            step="0.01"
+                                            required
+                                            disabled={loading}
+                                            placeholder="Enter hourly price"
+                                        />
+                                    </div>
+
+                                    <div className="equipment-field">
+                                        <label htmlFor={`${prefix}-operator`}>
+                                            Operator Available?
+                                        </label>
+
+                                        <select
+                                            id={`${prefix}-operator`}
+                                            value={String(
+                                                form.operatorAvailable
+                                            )}
+                                            onChange={(e) =>
+                                                updateField(
+                                                    form.id,
+                                                    "operatorAvailable",
+                                                    e.target.value === "true"
+                                                )
+                                            }
+                                            disabled={loading}
+                                        >
+                                            <option value="false">No</option>
+                                            <option value="true">Yes</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="equipment-form-section">
+                                <h2>Equipment Location</h2>
+
+                                <p>
+                                    Detect your current location or
+                                    enter the address manually.
+                                </p>
+
+                                <div className="equipment-form-grid">
+
+                                    {[
+                                        ["village", "Village / Town *"],
+                                        ["district", "District"],
+                                        ["state", "State"],
+                                        ["pincode", "Pincode"]
+                                    ].map(([field, label]) => (
+                                        <div
+                                            className="equipment-field"
+                                            key={field}
+                                        >
+                                            <label htmlFor={`${prefix}-${field}`}>
+                                                {label}
+                                            </label>
+
+                                            <input
+                                                id={`${prefix}-${field}`}
+                                                name={field}
+                                                value={form[field]}
+                                                onChange={(e) => {
+                                                    let value = e.target.value;
+
+                                                    if (field === "pincode") {
+                                                        value = value
+                                                            .replace(/\D/g, "")
+                                                            .slice(0, 6);
+                                                    }
+
+                                                    updateField(
+                                                        form.id,
+                                                        field,
+                                                        value
+                                                    );
+                                                }}
+                                                required={field === "village"}
+                                                maxLength={
+                                                    field === "pincode"
+                                                        ? 6
+                                                        : undefined
+                                                }
+                                                disabled={loading}
+                                                placeholder={`Enter ${field}`}
+                                            />
+                                        </div>
+                                    ))}
+                                </div>
+
+                                <button
+                                    type="button"
+                                    className="current-location-btn"
+                                    onClick={() =>
+                                        handleCurrentLocation(form.id)
+                                    }
+                                    disabled={
+                                        loading ||
+                                        locationLoadingId === form.id
+                                    }
+                                >
+                                    {locationLoadingId === form.id
+                                        ? "Detecting Location..."
+                                        : "📍 Detect & Fill Location"}
+                                </button>
+
+                                <div className="equipment-form-grid coordinates-grid">
+                                    <div className="equipment-field">
+                                        <label htmlFor={`${prefix}-latitude`}>
+                                            Latitude
+                                        </label>
+
+                                        <input
+                                            id={`${prefix}-latitude`}
+                                            type="number"
+                                            step="any"
+                                            name="latitude"
+                                            value={form.latitude}
+                                            onChange={(e) =>
+                                                handleChange(form.id, e)
+                                            }
+                                            disabled={loading}
+                                        />
+                                    </div>
+
+                                    <div className="equipment-field">
+                                        <label htmlFor={`${prefix}-longitude`}>
+                                            Longitude
+                                        </label>
+
+                                        <input
+                                            id={`${prefix}-longitude`}
+                                            type="number"
+                                            step="any"
+                                            name="longitude"
+                                            value={form.longitude}
+                                            onChange={(e) =>
+                                                handleChange(form.id, e)
+                                            }
+                                            disabled={loading}
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="equipment-form-section">
+                                <h2>Equipment Image</h2>
+
+                                <p>
+                                    Upload an image for this equipment.
+                                </p>
+
+                                <div className="equipment-field">
+                                    <label htmlFor={`${prefix}-image-upload`}>
+                                        Attach Equipment Image
+                                    </label>
+
+                                    <div className="custom-file-upload">
+                                        <input
+                                            id={`${prefix}-image-upload`}
+                                            type="file"
+                                            accept="image/jpeg,image/png,image/webp"
+                                            onChange={(e) =>
+                                                handleImageSelect(form.id, e)
+                                            }
+                                            disabled={loading}
+                                            hidden
+                                        />
+
+                                        <label
+                                            htmlFor={`${prefix}-image-upload`}
+                                            className="choose-image-btn"
+                                        >
+                                            📷{" "}
+                                            {form.imageFile
+                                                ? "Change Image"
+                                                : "Choose Image"}
+                                        </label>
+
+                                        <span className="selected-file-name">
+                                            {form.imageFile
+                                                ? form.imageFile.name
+                                                : form.imageUrl
+                                                    ? "Image URL selected"
+                                                    : "No image selected"}
+                                        </span>
+                                    </div>
+
+                                    <small>
+                                        JPG, PNG or WEBP. Maximum 5 MB.
+                                    </small>
+                                </div>
+
+                                <div className="equipment-field">
+                                    <label htmlFor={`${prefix}-image-url`}>
+                                        Or Enter Image URL
+                                    </label>
+
+                                    <input
+                                        id={`${prefix}-image-url`}
+                                        type="url"
+                                        value={form.imageUrl}
+                                        onChange={(e) => {
+                                            const value = e.target.value;
+
+                                            if (
+                                                form.imagePreview?.startsWith(
+                                                    "blob:"
+                                                )
+                                            ) {
+                                                URL.revokeObjectURL(
+                                                    form.imagePreview
+                                                );
+
+                                                previewUrlsRef.current.delete(
+                                                    form.imagePreview
+                                                );
+                                            }
+
+                                            setForms((previous) =>
+                                                previous.map((item) =>
+                                                    item.id === form.id
+                                                        ? {
+                                                            ...item,
+                                                            imageUrl: value,
+                                                            imageFile: null,
+                                                            imagePreview: value
+                                                        }
+                                                        : item
+                                                )
+                                            );
+                                        }}
+                                        placeholder="https://example.com/equipment.jpg"
+                                        disabled={loading}
+                                    />
+                                </div>
+
+                                {imageSource && (
+                                    <div className="equipment-image-preview">
+                                        <img
+                                            src={imageSource}
+                                            alt={
+                                                form.name ||
+                                                "Equipment preview"
+                                            }
+                                            onError={(e) => {
+                                                e.currentTarget.style.display =
+                                                    "none";
+                                            }}
+                                        />
+
+                                        <button
+                                            type="button"
+                                            className="remove-equipment-btn"
+                                            onClick={() =>
+                                                handleRemoveImage(form.id)
+                                            }
+                                            disabled={loading}
+                                        >
+                                            Remove Image
+                                        </button>
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="equipment-form-section">
+                                <h2>Listing Status</h2>
+
+                                <label className="equipment-checkbox">
+                                    <input
+                                        type="checkbox"
+                                        name="available"
+                                        checked={form.available}
+                                        onChange={(e) =>
+                                            handleChange(form.id, e)
+                                        }
+                                        disabled={loading}
+                                    />
+
+                                    <span>
+                                        Make this equipment available for booking
+                                    </span>
+                                </label>
+                            </div>
+                        </div>
+                    );
+                })}
+
+                <div className="equipment-form-actions">
+                    <button
+                        type="button"
+                        className="cancel-equipment-btn"
+                        onClick={handleCancel}
+                        disabled={loading}
+                    >
+                        Cancel
+                    </button>
+
+                    <button
+                        type="button"
+                        className="add-more-equipment-btn"
+                        onClick={handleAddMore}
+                        disabled={
+                            loading ||
+                            categoriesLoading ||
+                            categories.length === 0
+                        }
+                    >
+                        + Add More Equipment
+                    </button>
+
+                    <button
+                        type="submit"
+                        className="save-equipment-btn"
+                        disabled={
+                            loading ||
+                            categoriesLoading ||
+                            categories.length === 0
+                        }
+                    >
+                        {loading
+                            ? "Saving Equipment..."
+                            : forms.length > 1
+                                ? `Save All (${forms.length})`
+                                : "Save Equipment"}
+                    </button>
+                </div>
+            </form>
         </div>
-
-        {/* Listing Status */}
-        <div className="equipment-form-section">
-          <h2>Listing Status</h2>
-
-          <label className="equipment-checkbox">
-            <input
-              type="checkbox"
-              name="available"
-              checked={form.available}
-              onChange={handleChange}
-            />
-
-            <span>
-              Make this equipment available for booking
-            </span>
-          </label>
-        </div>
-
-        {/* Form Actions */}
-        <div className="equipment-form-actions">
-          <button
-            type="button"
-            className="cancel-equipment-btn"
-            onClick={() => navigate("/owner/equipment")}
-            disabled={loading}
-          >
-            Cancel
-          </button>
-
-          <button
-            type="submit"
-            className="save-equipment-btn"
-            disabled={loading || locationLoading}
-          >
-            {loading
-              ? "Adding Equipment..."
-              : "➕ Add Equipment"}
-          </button>
-        </div>
-      </form>
-    </div>
-  );
+    );
 };
 
 export default AddEquipment;

@@ -1,4 +1,3 @@
-
 package com.sita.enterprises.TractorNow.config;
 
 import com.sita.enterprises.TractorNow.security.JwtAuthenticationFilter;
@@ -36,17 +35,17 @@ public class SecurityConfig {
             throws Exception {
 
         http
-                // Enable CORS
+                // CORS
                 .cors(Customizer.withDefaults())
 
-                // Disable CSRF for JWT-based REST APIs
+                // JWT REST APIs do not use CSRF tokens
                 .csrf(AbstractHttpConfigurer::disable)
 
                 // Authorization rules
                 .authorizeHttpRequests(auth -> auth
 
                         // -----------------------------------------
-                        // CORS PREFLIGHT REQUESTS
+                        // CORS PREFLIGHT
                         // -----------------------------------------
                         .requestMatchers(
                                 HttpMethod.OPTIONS,
@@ -54,7 +53,7 @@ public class SecurityConfig {
                         ).permitAll()
 
                         // -----------------------------------------
-                        // PUBLIC AUTHENTICATION ENDPOINTS
+                        // PUBLIC AUTHENTICATION
                         // -----------------------------------------
                         .requestMatchers(
                                 "/api/auth/register",
@@ -77,36 +76,38 @@ public class SecurityConfig {
                         ).permitAll()
 
                         // -----------------------------------------
-                        // MEDIA / FILE MANAGEMENT APIs
+                        // MEDIA UPLOAD
+                        // Any authenticated user can upload
                         // -----------------------------------------
-
-                        // Upload files: authenticated users
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/files/upload"
                         ).authenticated()
 
-                        // Delete files: authenticated users
+                        // -----------------------------------------
+                        // MEDIA DELETE
+                        // -----------------------------------------
                         .requestMatchers(
                                 HttpMethod.DELETE,
                                 "/api/files/**"
                         ).authenticated()
 
-                        // Retrieve file metadata: authenticated users
+                        // -----------------------------------------
+                        // MEDIA READ
+                        // -----------------------------------------
                         .requestMatchers(
                                 HttpMethod.GET,
                                 "/api/files",
                                 "/api/files/**"
                         ).authenticated()
 
-                        // Other file API methods also require authentication
+                        // Other media operations
                         .requestMatchers(
                                 "/api/files/**"
                         ).authenticated()
 
                         // -----------------------------------------
-                        // PUBLIC EQUIPMENT ENDPOINTS
-                        // Anyone can view equipment
+                        // PUBLIC EQUIPMENT READ
                         // -----------------------------------------
                         .requestMatchers(
                                 HttpMethod.GET,
@@ -117,7 +118,7 @@ public class SecurityConfig {
                         ).permitAll()
 
                         // -----------------------------------------
-                        // PUBLIC EQUIPMENT CATEGORY IMAGES
+                        // PUBLIC EQUIPMENT CATEGORIES
                         // -----------------------------------------
                         .requestMatchers(
                                 "/api/equipment-category-images",
@@ -125,18 +126,21 @@ public class SecurityConfig {
                         ).permitAll()
 
                         // -----------------------------------------
-                        // ADD EQUIPMENT
-                        // Only equipment owners
+                        // ADD EQUIPMENT - SINGLE AND BULK
+                        // Equipment owners only
                         // -----------------------------------------
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/equipment",
-                                "/api/equipment/"
-                        ).hasAuthority("ROLE_EQUIPMENT_OWNER")
+                                "/api/equipment/",
+                                "/api/equipment/bulk"
+                        ).hasAnyAuthority(
+                                "ROLE_EQUIPMENT_OWNER",
+                                "ROLE_OWNER"
+                        )
 
                         // -----------------------------------------
                         // UPDATE EQUIPMENT
-                        // Equipment owners and admins
                         // -----------------------------------------
                         .requestMatchers(
                                 HttpMethod.PUT,
@@ -145,9 +149,13 @@ public class SecurityConfig {
                                 "/api/equipment/**"
                         ).hasAnyAuthority(
                                 "ROLE_EQUIPMENT_OWNER",
+                                "ROLE_OWNER",
                                 "ROLE_ADMIN"
                         )
 
+                        // -----------------------------------------
+                        // PATCH EQUIPMENT
+                        // -----------------------------------------
                         .requestMatchers(
                                 HttpMethod.PATCH,
                                 "/api/equipment",
@@ -155,12 +163,12 @@ public class SecurityConfig {
                                 "/api/equipment/**"
                         ).hasAnyAuthority(
                                 "ROLE_EQUIPMENT_OWNER",
+                                "ROLE_OWNER",
                                 "ROLE_ADMIN"
                         )
 
                         // -----------------------------------------
                         // DELETE EQUIPMENT
-                        // Equipment owners and admins
                         // -----------------------------------------
                         .requestMatchers(
                                 HttpMethod.DELETE,
@@ -169,6 +177,7 @@ public class SecurityConfig {
                                 "/api/equipment/**"
                         ).hasAnyAuthority(
                                 "ROLE_EQUIPMENT_OWNER",
+                                "ROLE_OWNER",
                                 "ROLE_ADMIN"
                         )
 
@@ -191,17 +200,19 @@ public class SecurityConfig {
                                 "/api/ai/chat/stream"
                         ).authenticated()
 
-                        // All remaining endpoints require authentication
+                        // -----------------------------------------
+                        // EVERYTHING ELSE
+                        // -----------------------------------------
                         .anyRequest().authenticated()
                 )
 
-                // Disable HTTP Basic authentication
+                // Disable HTTP Basic
                 .httpBasic(AbstractHttpConfigurer::disable)
 
                 // Disable form login
                 .formLogin(AbstractHttpConfigurer::disable)
 
-                // Register JWT authentication filter
+                // JWT filter
                 .addFilterBefore(
                         jwtAuthenticationFilter,
                         UsernamePasswordAuthenticationFilter.class
