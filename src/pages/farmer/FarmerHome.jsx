@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import "./FarmerHome.css";
 import { useLanguage } from "../../context/LanguageContext";
 import { getEquipmentCategories } from "../../services/AuthService";
+import AppIcon from "../../components/common/AppIcon";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api";
@@ -16,72 +17,7 @@ const getCategoryImageUrl = (imageUrl) => {
   return `${API_ORIGIN}${imageUrl.startsWith("/") ? "" : "/"}${imageUrl}`;
 };
 
-const nearbyEquipment = [
-  {
-    id: 1,
-    name: "Mahindra 575 DI",
-    type: "Tractor",
-    translationKey: "equipment.tractor",
-    icon: "🚜",
-    village: "Rampur",
-    district: "Patna",
-    distance: 2.5,
-    price: 900,
-    rating: 4.7,
-    reviews: 28,
-    available: true,
-    operatorAvailable: true,
-    owner: "Rajesh Kumar",
-  },
-  {
-    id: 2,
-    name: "John Deere Rotavator",
-    type: "Rotavator",
-    translationKey: "equipment.rotavator",
-    icon: "🌾",
-    village: "Rampur",
-    district: "Patna",
-    distance: 4.2,
-    price: 700,
-    rating: 4.6,
-    reviews: 18,
-    available: true,
-    operatorAvailable: true,
-    owner: "Suresh Yadav",
-  },
-  {
-    id: 3,
-    name: "Farm Trolley",
-    type: "Trolley",
-    translationKey: "equipment.trolley",
-    icon: "🚚",
-    village: "Lakshmipur",
-    district: "Patna",
-    distance: 5.8,
-    price: 600,
-    rating: 4.5,
-    reviews: 12,
-    available: true,
-    operatorAvailable: false,
-    owner: "Manoj Kumar",
-  },
-  {
-    id: 4,
-    name: "Agricultural Sprayer",
-    type: "Sprayer",
-    translationKey: "equipment.sprayer",
-    icon: "💦",
-    village: "Bishunpur",
-    district: "Patna",
-    distance: 7.1,
-    price: 450,
-    rating: 4.4,
-    reviews: 9,
-    available: false,
-    operatorAvailable: false,
-    owner: "Amit Singh",
-  },
-];
+
 
 const FarmerHome = () => {
   const { t } = useLanguage();
@@ -98,10 +34,110 @@ const FarmerHome = () => {
   const searchInputRef = useRef(null);
 
   const [equipmentCategories, setEquipmentCategories] = useState([]);
-
   const [categoriesLoading, setCategoriesLoading] = useState(true);
-
   const [categoriesError, setCategoriesError] = useState("");
+
+const [nearbyEquipment, setNearbyEquipment] = useState([]);
+const [equipmentLoading, setEquipmentLoading] = useState(true);
+const [equipmentError, setEquipmentError] = useState("");
+
+useEffect(() => {
+  let isMounted = true;
+
+  const fetchEquipment = async () => {
+    try {
+      setEquipmentLoading(true);
+      setEquipmentError("");
+
+      const hasLocation =
+        location?.latitude != null &&
+        location?.longitude != null &&
+        Number.isFinite(Number(location.latitude)) &&
+        Number.isFinite(Number(location.longitude));
+
+      let response;
+
+      if (hasLocation) {
+        // Load equipment near the farmer
+        response = await axios.get(`${API_BASE_URL}/equipment/nearby`, {
+          params: {
+            latitude: location.latitude,
+            longitude: location.longitude,
+            radius: 50,
+          },
+        });
+      } else {
+        // No saved GPS location: load all equipment
+        response = await axios.get(`${API_BASE_URL}/equipment`);
+      }
+
+      const responseData = response.data;
+
+      const equipmentList = Array.isArray(responseData)
+        ? responseData
+        : Array.isArray(responseData?.data)
+        ? responseData.data
+        : Array.isArray(responseData?.content)
+        ? responseData.content
+        : [];
+
+      const icons = {
+        TRACTOR: "🚜",
+        ROTAVATOR: "🌾",
+        TROLLEY: "🚚",
+        SPRAYER: "💦",
+        CULTIVATOR: "⚙️",
+        HARVESTER: "🌾",
+        THRESHER: "🌾",
+        PLOUGH: "🚜",
+        SEEDER: "🌱",
+        OTHER: "🚜",
+      };
+
+      const formattedEquipment = equipmentList.map((item) => {
+        const type = String(item.type || "OTHER").toUpperCase();
+
+        return {
+          ...item,
+          type,
+          translationKey: `equipment.${type.toLowerCase()}`,
+          icon: icons[type] || "🚜",
+          price: item.pricePerHour ?? 0,
+          reviews: item.reviewCount ?? 0,
+          owner: item.ownerName || "Equipment Owner",
+          imageUrl: item.imageUrl || "",
+          available: item.available ?? false,
+          operatorAvailable: item.operatorAvailable ?? false,
+        };
+      });
+
+      if (isMounted) {
+        setNearbyEquipment(formattedEquipment);
+      }
+    } catch (error) {
+      console.error("Error loading equipment:", error);
+
+      if (isMounted) {
+        setEquipmentError(
+          error.response?.data?.message ||
+            "Unable to load equipment. Please try again."
+        );
+        setNearbyEquipment([]);
+      }
+    } finally {
+      if (isMounted) {
+        setEquipmentLoading(false);
+      }
+    }
+  };
+
+  fetchEquipment();
+
+  return () => {
+    isMounted = false;
+  };
+}, [location?.latitude, location?.longitude]);
+
 
   const focusHomeSearch = () => {
     setShowSuggestions(true);
@@ -711,6 +747,8 @@ const FarmerHome = () => {
                 {t("location.currentLocation")}
               </button>
             </div>
+
+            
           </div>
         </section>
       </main>
@@ -718,59 +756,53 @@ const FarmerHome = () => {
       {/* ================= BOTTOM NAVIGATION ================= */}
 
       <nav className="bottom-navigation">
-        <button
-          type="button"
-          className="bottom-nav-item active"
-          onClick={() => navigate("/farmer/home")}
-        >
-          <span>🏠</span>
 
-          <small>{t("navigation.home")}</small>
-        </button>
+  <button
+    type="button"
+    className="bottom-nav-item active"
+    onClick={() => navigate("/farmer/home")}
+  >
+    <AppIcon name="home" size={22} />
+    <small>{t("navigation.home")}</small>
+  </button>
 
-        <button
-          type="button"
-          className="bottom-nav-item"
-          onClick={() => {
-            setSearchText("");
-            focusHomeSearch();
-          }}
-        >
-          <span>🔍</span>
+  <button
+    type="button"
+    className="bottom-nav-item"
+    onClick={() => navigate("/equipment/search")}
+  >
+    <AppIcon name="search" size={22} />
+    <small>{t("navigation.search")}</small>
+  </button>
 
-          <small>{t("navigation.search")}</small>
-        </button>
+  <button
+    type="button"
+    className="bottom-nav-item"
+    onClick={() => navigate("/bookings")}
+  >
+    <AppIcon name="bookings" size={22} />
+    <small>{t("navigation.bookings")}</small>
+  </button>
 
-        <button
-          type="button"
-          className="bottom-nav-item"
-          onClick={() => navigate("/bookings")}
-        >
-          <span>📅</span>
+  <button
+    type="button"
+    className="bottom-nav-item"
+    onClick={() => navigate("/chat")}
+  >
+    <AppIcon name="chat" size={22} />
+    <small>{t("navigation.chat")}</small>
+  </button>
 
-          <small>{t("navigation.bookings")}</small>
-        </button>
+  <button
+    type="button"
+    className="bottom-nav-item"
+    onClick={() => navigate("/farmer/profile")}
+  >
+    <AppIcon name="profile" size={22} />
+    <small>{t("navigation.profile")}</small>
+  </button>
 
-        <button
-          type="button"
-          className="bottom-nav-item"
-          onClick={() => navigate("/chat")}
-        >
-          <span>💬</span>
-
-          <small>{t("navigation.chat")}</small>
-        </button>
-
-        <button
-          type="button"
-          className="bottom-nav-item"
-          onClick={() => navigate("/farmer/profile")}
-        >
-          <span>👤</span>
-
-          <small>{t("navigation.profile")}</small>
-        </button>
-      </nav>
+</nav>
     </div>
   );
 };

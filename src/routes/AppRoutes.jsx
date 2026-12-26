@@ -1,5 +1,6 @@
 import React from "react";
 import { Routes, Route } from "react-router-dom";
+import MediaTest from "../pages/test/MediaTest";
 
 import Login from "../auth/Login";
 import FarmerRegister from "../auth/FarmerRegister";
@@ -50,6 +51,11 @@ const AppRoutes = () => {
         path="/google/complete-profile"
         element={<GoogleCompleteProfile />}
       />
+
+        <Route
+  path="/test/media"
+  element={<MediaTest />}
+/>
 
     </Routes>
   );

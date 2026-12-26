@@ -3,12 +3,21 @@ import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import "./FarmerHome.css";
 import { useLanguage } from "../../context/LanguageContext";
-import { getEquipmentCategories } from "../../services/AuthService";
+import AppIcon from "../../components/common/AppIcon";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api";
 
 const API_ORIGIN = API_BASE_URL.replace(/\/api\/?$/, "");
+
+// Use the same JWT stored by the login flow for protected API requests.
+const getAuthConfig = () => {
+  const token = localStorage.getItem("token");
+  return {
+    withCredentials: true,
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  };
+};
 
 const getCategoryImageUrl = (imageUrl) => {
   if (!imageUrl) return "";
@@ -16,80 +25,19 @@ const getCategoryImageUrl = (imageUrl) => {
   return `${API_ORIGIN}${imageUrl.startsWith("/") ? "" : "/"}${imageUrl}`;
 };
 
-const nearbyEquipment = [
-  {
-    id: 1,
-    name: "Mahindra 575 DI",
-    type: "Tractor",
-    translationKey: "equipment.tractor",
-    icon: "🚜",
-    village: "Rampur",
-    district: "Patna",
-    distance: 2.5,
-    price: 900,
-    rating: 4.7,
-    reviews: 28,
-    available: true,
-    operatorAvailable: true,
-    owner: "Rajesh Kumar",
-  },
-  {
-    id: 2,
-    name: "John Deere Rotavator",
-    type: "Rotavator",
-    translationKey: "equipment.rotavator",
-    icon: "🌾",
-    village: "Rampur",
-    district: "Patna",
-    distance: 4.2,
-    price: 700,
-    rating: 4.6,
-    reviews: 18,
-    available: true,
-    operatorAvailable: true,
-    owner: "Suresh Yadav",
-  },
-  {
-    id: 3,
-    name: "Farm Trolley",
-    type: "Trolley",
-    translationKey: "equipment.trolley",
-    icon: "🚚",
-    village: "Lakshmipur",
-    district: "Patna",
-    distance: 5.8,
-    price: 600,
-    rating: 4.5,
-    reviews: 12,
-    available: true,
-    operatorAvailable: false,
-    owner: "Manoj Kumar",
-  },
-  {
-    id: 4,
-    name: "Agricultural Sprayer",
-    type: "Sprayer",
-    translationKey: "equipment.sprayer",
-    icon: "💦",
-    village: "Bishunpur",
-    district: "Patna",
-    distance: 7.1,
-    price: 450,
-    rating: 4.4,
-    reviews: 9,
-    available: false,
-    operatorAvailable: false,
-    owner: "Amit Singh",
-  },
-];
-
 const FarmerHome = () => {
   const { t } = useLanguage();
   const navigate = useNavigate();
 
-  const savedLocation = JSON.parse(
-    localStorage.getItem("farmerLocation") || "null",
-  );
+  const getSavedLocation = () => {
+    try {
+      return JSON.parse(localStorage.getItem("farmerLocation") || "null");
+    } catch {
+      return null;
+    }
+  };
+
+  const savedLocation = getSavedLocation();
 
   const [location, setLocation] = useState(savedLocation);
   const [locationLoading, setLocationLoading] = useState(false);
@@ -98,10 +46,94 @@ const FarmerHome = () => {
   const searchInputRef = useRef(null);
 
   const [equipmentCategories, setEquipmentCategories] = useState([]);
-
   const [categoriesLoading, setCategoriesLoading] = useState(true);
-
   const [categoriesError, setCategoriesError] = useState("");
+
+  const [nearbyEquipment, setNearbyEquipment] = useState([]);
+  const [equipmentLoading, setEquipmentLoading] = useState(true);
+  const [equipmentError, setEquipmentError] = useState("");
+  const [equipmentRefresh, setEquipmentRefresh] = useState(0);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchEquipment = async () => {
+      try {
+        setEquipmentLoading(true);
+        setEquipmentError("");
+
+        const hasLocation =
+          location?.latitude != null &&
+          location?.longitude != null &&
+          Number.isFinite(Number(location.latitude)) &&
+          Number.isFinite(Number(location.longitude));
+
+        let response;
+
+        if (hasLocation) {
+          // Load equipment near the farmer
+          response = await axios.get(`${API_BASE_URL}/equipment/nearby`, {
+            ...getAuthConfig(),
+            params: {
+              latitude: location.latitude,
+              longitude: location.longitude,
+            },
+          });
+        } else {
+          // No saved GPS location: load all equipment
+          response = await axios.get(
+            `${API_BASE_URL}/equipment`,
+            getAuthConfig(),
+          );
+        }
+
+        const responseData = response.data;
+
+        const equipmentList = Array.isArray(responseData)
+          ? responseData
+          : Array.isArray(responseData?.data)
+            ? responseData.data
+            : Array.isArray(responseData?.content)
+              ? responseData.content
+              : Array.isArray(responseData?.equipment)
+                ? responseData.equipment
+                : [];
+
+        const formattedEquipment = equipmentList.map((item) => {
+          const type = item.type == null ? "" : String(item.type).toUpperCase();
+          return {
+            ...item,
+            type,
+            translationKey: type ? `equipment.${type.toLowerCase()}` : "",
+          };
+        });
+
+        if (isMounted) {
+          setNearbyEquipment(formattedEquipment);
+        }
+      } catch (error) {
+        console.error("Error loading equipment:", error);
+
+        if (isMounted) {
+          setEquipmentError(
+            error.response?.data?.message ||
+              "Unable to load equipment. Please try again.",
+          );
+          setNearbyEquipment([]);
+        }
+      } finally {
+        if (isMounted) {
+          setEquipmentLoading(false);
+        }
+      }
+    };
+
+    fetchEquipment();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [location?.latitude, location?.longitude, equipmentRefresh]);
 
   const focusHomeSearch = () => {
     setShowSuggestions(true);
@@ -119,6 +151,15 @@ const FarmerHome = () => {
     focusHomeSearch();
   };
 
+  const getStoredUser = () => {
+    try {
+      return JSON.parse(localStorage.getItem("user") || "null");
+    } catch {
+      return null;
+    }
+  };
+  const user = getStoredUser();
+
   const searchSuggestions = nearbyEquipment.filter((item) => {
     const query = searchText.trim().toLowerCase();
 
@@ -127,7 +168,10 @@ const FarmerHome = () => {
     return (
       item.name?.toLowerCase().includes(query) ||
       item.type?.toLowerCase().includes(query) ||
-      item.type?.toLowerCase().replace(/s$/, "").includes(query.replace(/s$/, "")) ||
+      item.type
+        ?.toLowerCase()
+        .replace(/s$/, "")
+        .includes(query.replace(/s$/, "")) ||
       item.village?.toLowerCase().includes(query) ||
       item.district?.toLowerCase().includes(query)
     );
@@ -141,54 +185,21 @@ const FarmerHome = () => {
         setCategoriesLoading(true);
         setCategoriesError("");
 
-        // Category images come from the database-backed Spring Boot endpoint.
-        const imageRequest = axios.get(
+        // This endpoint returns active DB categories with their DB equipment counts.
+        const response = await axios.get(
           `${API_BASE_URL}/equipment-category-images`,
-          { withCredentials: true },
+          getAuthConfig(),
         );
 
-        // Keep the existing equipment category-count endpoint.
-        const countRequest = getEquipmentCategories();
-
-        const [imageResult, countResult] = await Promise.allSettled([
-          imageRequest,
-          countRequest,
-        ]);
-
-        if (imageResult.status !== "fulfilled") {
-          throw imageResult.reason;
-        }
-
-        const imageData = imageResult.value?.data;
-        const imageCategories = Array.isArray(imageData) ? imageData : [];
-
-        const countCategories =
-          countResult.status === "fulfilled" && Array.isArray(countResult.value)
-            ? countResult.value
+        const responseData = response.data;
+        const categories = Array.isArray(responseData)
+          ? responseData
+          : Array.isArray(responseData?.data)
+            ? responseData.data
             : [];
 
-        const mergedCategories = imageCategories.map((category) => {
-          const matchingCount = countCategories.find(
-            (item) =>
-              String(item.name).toUpperCase() ===
-              String(category.name).toUpperCase(),
-          );
-
-          return {
-            ...category,
-            count: matchingCount?.count ?? category.count ?? 0,
-          };
-        });
-
         if (isMounted) {
-          setEquipmentCategories(mergedCategories);
-        }
-
-        if (countResult.status === "rejected") {
-          console.warn(
-            "Category images loaded, but equipment counts could not be loaded:",
-            countResult.reason,
-          );
+          setEquipmentCategories(categories);
         }
       } catch (error) {
         console.error("Category loading error:", error);
@@ -320,10 +331,10 @@ const FarmerHome = () => {
         <div className="header-actions">
           <button
             type="button"
-            className="icon-button"
+            className="notification-button"
             onClick={() => navigate("/notifications")}
-            aria-label={t("profile.notifications")}
-            title={t("profile.notifications")}
+            aria-label="Notifications"
+            title="Notifications"
           >
             🔔
           </button>
@@ -335,7 +346,15 @@ const FarmerHome = () => {
             aria-label={t("profile.profile")}
             title={t("profile.profile")}
           >
-            👨‍🌾
+            {user?.profileImage ? (
+              <img
+                src={user.profileImage}
+                alt="Profile"
+                className="home-profile-image"
+              />
+            ) : (
+              <span className="profile-fallback-icon">👨‍🌾</span>
+            )}
           </button>
         </div>
       </header>
@@ -481,15 +500,15 @@ const FarmerHome = () => {
             </div>
 
             <button
-  type="button"
-  className="text-button"
-  onClick={() => {
-    setSearchText("");
-    focusHomeSearch();
-  }}
->
-  View
-</button>
+              type="button"
+              className="text-button"
+              onClick={() => {
+                setSearchText("");
+                focusHomeSearch();
+              }}
+            >
+              View
+            </button>
           </div>
 
           <div className="category-grid">
@@ -542,7 +561,8 @@ const FarmerHome = () => {
                   </strong>
 
                   <small>
-                    {category.count} {t("equipment.equipment")}
+                    {category.count == null ? "—" : category.count}{" "}
+                    {t("equipment.equipment")}
                   </small>
                 </button>
               ))
@@ -570,89 +590,152 @@ const FarmerHome = () => {
           </div>
 
           <div className="equipment-grid">
-            {nearbyEquipment.map((equipment) => (
-              <article key={equipment.id} className="equipment-card">
-                {/* Image */}
+            {equipmentLoading ? (
+              <div className="equipment-loading">
+                <span className="category-spinner" />
+                <p>Loading equipment from database...</p>
+              </div>
+            ) : equipmentError ? (
+              <div className="equipment-error">
+                <p>{equipmentError}</p>
+                <button
+                  type="button"
+                  className="text-button"
+                  onClick={() => setEquipmentRefresh((value) => value + 1)}
+                >
+                  Retry
+                </button>
+              </div>
+            ) : nearbyEquipment.length === 0 ? (
+              <div className="equipment-empty">
+                <p>No equipment is currently available.</p>
+              </div>
+            ) : (
+              nearbyEquipment.map((equipment) => {
+                const normalizedType = String(
+                  equipment.type || "",
+                ).toUpperCase();
+                const matchingCategory = equipmentCategories.find(
+                  (category) =>
+                    String(category.name || "").toUpperCase() ===
+                    normalizedType,
+                );
+                const equipmentImageUrl =
+                  equipment.imageUrl || matchingCategory?.imageUrl || "";
+                const equipmentLocation = [
+                  equipment.village,
+                  equipment.district,
+                  equipment.state,
+                ]
+                  .filter(Boolean)
+                  .join(", ");
 
-                <div className="equipment-image">
-                  <span className="equipment-main-icon">{equipment.icon}</span>
+                return (
+                  <article key={equipment.id} className="equipment-card">
+                    <div className="equipment-image">
+                      {!equipmentImageUrl && (
+                        <div className="equipment-photo-placeholder">
+                          <small>Image unavailable</small>
+                        </div>
+                      )}
 
-                  <div className="availability-badge">
-                    <span
-                      className={
-                        equipment.available
-                          ? "status-dot online"
-                          : "status-dot offline"
-                      }
-                    />
-                    {equipment.available
-                      ? t("equipment.availableNow")
-                      : t("equipment.currentlyBooked")}
-                  </div>
+                      {equipmentImageUrl && (
+                        <img
+                          className="equipment-photo"
+                          src={getCategoryImageUrl(equipmentImageUrl)}
+                          alt={equipment.name || ""}
+                          loading="lazy"
+                          onError={(event) => {
+                            event.currentTarget.style.display = "none";
+                          }}
+                        />
+                      )}
 
-                  <div className="distance-badge">
-                    📍 {equipment.distance} {t("location.kilometer")}
-                  </div>
-                </div>
+                      <div className="availability-badge">
+                        <span
+                          className={
+                            equipment.available
+                              ? "status-dot online"
+                              : "status-dot offline"
+                          }
+                        />
+                        {equipment.available
+                          ? t("equipment.availableNow")
+                          : t("equipment.currentlyBooked")}
+                      </div>
 
-                {/* Details */}
-
-                <div className="equipment-details">
-                  <div className="equipment-type">
-                    {t(equipment.translationKey)}
-                  </div>
-
-                  <h4>{equipment.name}</h4>
-
-                  <div className="equipment-location">
-                    📍 {equipment.village}, {equipment.district}
-                  </div>
-
-                  <div className="equipment-rating">
-                    <span>⭐ {equipment.rating}</span>
-
-                    <span>
-                      ({equipment.reviews} {t("equipment.reviews")})
-                    </span>
-                  </div>
-
-                  <div className="equipment-owner">
-                    {t("equipment.owner")}: {equipment.owner}
-                  </div>
-
-                  <div className="equipment-footer">
-                    <div className="equipment-price">
-                      <strong>₹{equipment.price}</strong>
-
-                      <span>{t("equipment.pricePerHour")}</span>
+                      {equipment.distance != null && (
+                        <div className="distance-badge">
+                          📍 {Number(equipment.distance).toFixed(1)}{" "}
+                          {t("location.kilometer")}
+                        </div>
+                      )}
                     </div>
 
-                    {equipment.operatorAvailable && (
-                      <span className="operator-badge">
-                        👨‍🔧 {t("equipment.operatorAvailable")}
-                      </span>
-                    )}
-                  </div>
+                    <div className="equipment-details">
+                      <div className="equipment-type">
+                        {t(equipment.translationKey) || equipment.type}
+                      </div>
 
-                  <button
-                    type="button"
-                    className="primary-button full-width"
-                    disabled={!equipment.available}
-                    onClick={() =>
-                      navigate(`/equipment/${equipment.id}`, {
-                        state: {
-                          equipment,
-                        },
-                      })
-                    }
-                  >
-                    {equipment.available
-                      ? t("common.viewBook")
-                      : t("equipment.currentlyBooked")}
-                  </button>
-                </div>
-              </article>
-            ))}
+                      <h4>{equipment.name || ""}</h4>
+
+                      <div className="equipment-location">
+                        📍 {equipmentLocation}
+                      </div>
+
+                      <div className="equipment-rating">
+                        <span>
+                          ⭐{" "}
+                          {equipment.rating == null
+                            ? "—"
+                            : Number(equipment.rating).toFixed(1)}
+                        </span>
+                        <span>
+                          ({equipment.reviewCount ?? "—"}{" "}
+                          {t("equipment.reviews")})
+                        </span>
+                      </div>
+
+                      <div className="equipment-owner">
+                        {t("equipment.owner")}: {equipment.ownerName || "—"}
+                      </div>
+
+                      <div className="equipment-footer">
+                        <div className="equipment-price">
+                          <strong>
+                            {equipment.pricePerHour == null
+                              ? "—"
+                              : `₹${equipment.pricePerHour}`}
+                          </strong>
+                          <span>{t("equipment.pricePerHour")}</span>
+                        </div>
+
+                        {equipment.operatorAvailable && (
+                          <span className="operator-badge">
+                            👨‍🔧 {t("equipment.operatorAvailable")}
+                          </span>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        className="primary-button full-width"
+                        disabled={!equipment.available}
+                        onClick={() =>
+                          navigate(`/equipment/${equipment.id}`, {
+                            state: { equipment },
+                          })
+                        }
+                      >
+                        {equipment.available
+                          ? t("common.viewBook")
+                          : t("equipment.currentlyBooked")}
+                      </button>
+                    </div>
+                  </article>
+                );
+              })
+            )}
           </div>
         </section>
 
@@ -703,21 +786,16 @@ const FarmerHome = () => {
           className="bottom-nav-item active"
           onClick={() => navigate("/farmer/home")}
         >
-          <span>🏠</span>
-
+          <AppIcon name="home" size={22} />
           <small>{t("navigation.home")}</small>
         </button>
 
         <button
-  type="button"
-  className="bottom-nav-item"
-  onClick={() => {
-    setSearchText("");
-    focusHomeSearch();
-  }}
->
-          <span>🔍</span>
-
+          type="button"
+          className="bottom-nav-item"
+          onClick={() => navigate("/equipment/search")}
+        >
+          <AppIcon name="search" size={22} />
           <small>{t("navigation.search")}</small>
         </button>
 
@@ -726,8 +804,7 @@ const FarmerHome = () => {
           className="bottom-nav-item"
           onClick={() => navigate("/bookings")}
         >
-          <span>📅</span>
-
+          <AppIcon name="bookings" size={22} />
           <small>{t("navigation.bookings")}</small>
         </button>
 
@@ -736,8 +813,7 @@ const FarmerHome = () => {
           className="bottom-nav-item"
           onClick={() => navigate("/chat")}
         >
-          <span>💬</span>
-
+          <AppIcon name="chat" size={22} />
           <small>{t("navigation.chat")}</small>
         </button>
 
@@ -746,8 +822,7 @@ const FarmerHome = () => {
           className="bottom-nav-item"
           onClick={() => navigate("/farmer/profile")}
         >
-          <span>👤</span>
-
+          <AppIcon name="profile" size={22} />
           <small>{t("navigation.profile")}</small>
         </button>
       </nav>

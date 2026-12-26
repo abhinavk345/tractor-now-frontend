@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import MediaTest from "./pages/test/MediaTest";
 
 import Login from "./auth/Login";
 import FarmerRegister from "./auth/FarmerRegister";
@@ -220,6 +221,13 @@ function App() {
             </ProtectedRoute>
           }
         />
+
+        {/* MEDIA TEST ROUTE */}
+<Route
+  path="/test/media"
+  element={<MediaTest />}
+/>
+
       </Routes>
       <AiSupport />
     </BrowserRouter>

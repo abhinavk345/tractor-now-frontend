@@ -1,7 +1,12 @@
-import React, { useEffect, useRef, useState } from "react";
+
+import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
+
 import api from "../../services/AuthService";
+import MediaUploader from "../../components/media/MediaUploader";
+import MediaImage from "../../components/media/MediaImage";
+
 import "./AddEquipment.css";
 
 const initialForm = {
@@ -16,84 +21,30 @@ const initialForm = {
   pincode: "",
   latitude: "",
   longitude: "",
-  imageUrl: "",
   available: true,
 };
 
 const AddEquipment = () => {
   const navigate = useNavigate();
-  const fileInputRef = useRef(null);
-  const previewUrlRef = useRef("");
 
   const [form, setForm] = useState(initialForm);
   const [loading, setLoading] = useState(false);
   const [locationLoading, setLocationLoading] = useState(false);
-  const [imagePreview, setImagePreview] = useState("");
-  const [selectedImage, setSelectedImage] = useState(null);
-  const [imageMode, setImageMode] = useState("upload");
+  const [uploadedMedia, setUploadedMedia] = useState(null);
   const [locationMessage, setLocationMessage] = useState("");
 
-  // Clean up temporary image preview URL.
-  const clearUploadedImage = () => {
-    if (previewUrlRef.current) {
-      URL.revokeObjectURL(previewUrlRef.current);
-      previewUrlRef.current = "";
-    }
+  // Get logged-in owner ID
+  const getOwnerId = () => {
+    try {
+      const user = JSON.parse(localStorage.getItem("user") || "{}");
 
-    setSelectedImage(null);
+      return user.id || user.userId || user.user?.id || null;
+    } catch (error) {
+      console.error("Unable to read owner information:", error);
+      return null;
+    }
   };
 
-  useEffect(() => {
-    return () => {
-      if (previewUrlRef.current) {
-        URL.revokeObjectURL(previewUrlRef.current);
-      }
-    };
-  }, []);
-
-  // Image selection
-
-  const handleImageSelect = (e) => {
-  const file = e.target.files?.[0];
-
-  if (!file) {
-    console.log("No file selected");
-    return;
-  }
-
-  console.log("Selected image:", {
-    name: file.name,
-    size: file.size,
-    type: file.type,
-    isFile: file instanceof File
-  });
-
-  if (!file.type.startsWith("image/")) {
-    Swal.fire("Invalid Image", "Please select an image file.", "warning");
-    e.target.value = "";
-    return;
-  }
-
-  if (file.size === 0) {
-    Swal.fire("Empty File", "The selected image is empty.", "warning");
-    e.target.value = "";
-    return;
-  }
-
-  if (file.size > 5 * 1024 * 1024) {
-    Swal.fire("Image Too Large", "Maximum image size is 5 MB.", "warning");
-    e.target.value = "";
-    return;
-  }
-
-  setSelectedImage(file);
-  setImagePreview(URL.createObjectURL(file));
-
-  setForm((prev) => ({
-    ...prev,
-    imageUrl: ""
-  }));
-};
   // Common form handler
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -102,39 +53,40 @@ const AddEquipment = () => {
       ...prev,
       [name]: type === "checkbox" ? checked : value,
     }));
-
-    if (name === "imageUrl") {
-      setImagePreview(value);
-    }
   };
 
-  const handleImageModeChange = (mode) => {
-    clearUploadedImage();
-    setImagePreview("");
-
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
+  // Handle successful MediaFile upload
+  const handleMediaUpload = (media) => {
+    if (!media?.fileUrl) {
+      Swal.fire(
+        "Upload Error",
+        "The server did not return a valid image URL.",
+        "error"
+      );
+      return;
     }
 
-    if (mode === "upload") {
-      setForm((prev) => ({ ...prev, imageUrl: "" }));
-    }
+    setUploadedMedia(media);
 
-    setImageMode(mode);
+    Swal.fire({
+      icon: "success",
+      title: "Image Uploaded",
+      text: "Your equipment image has been uploaded successfully.",
+      timer: 1500,
+      showConfirmButton: false,
+    });
   };
 
-  const getOwnerId = () => {
-    try {
-      const user = JSON.parse(localStorage.getItem("user") || "{}");
-      return user.id || user.userId || user.user?.id || null;
-    } catch {
-      return null;
-    }
+  // Remove uploaded image
+  const handleRemoveImage = () => {
+    setUploadedMedia(null);
   };
 
   // Reverse geocoding
   const reverseGeocode = async (latitude, longitude) => {
-    const url = new URL("https://nominatim.openstreetmap.org/reverse");
+    const url = new URL(
+      "https://nominatim.openstreetmap.org/reverse"
+    );
 
     url.search = new URLSearchParams({
       format: "jsonv2",
@@ -151,7 +103,9 @@ const AddEquipment = () => {
     });
 
     if (!response.ok) {
-      throw new Error("Unable to identify your address. Please try again.");
+      throw new Error(
+        "Unable to identify your address. Please try again."
+      );
     }
 
     const data = await response.json();
@@ -173,7 +127,10 @@ const AddEquipment = () => {
         address.neighbourhood ||
         "",
       district:
-        address.state_district || address.district || address.county || "",
+        address.state_district ||
+        address.district ||
+        address.county ||
+        "",
       state: address.state || "",
       pincode: address.postcode || "",
     };
@@ -185,7 +142,7 @@ const AddEquipment = () => {
       Swal.fire(
         "Unavailable",
         "GPS is not supported by this browser.",
-        "warning",
+        "warning"
       );
       return;
     }
@@ -199,9 +156,14 @@ const AddEquipment = () => {
           const latitude = position.coords.latitude;
           const longitude = position.coords.longitude;
 
-          setLocationMessage("Finding village, district and PIN code...");
+          setLocationMessage(
+            "Finding village, district and PIN code..."
+          );
 
-          const address = await reverseGeocode(latitude, longitude);
+          const address = await reverseGeocode(
+            latitude,
+            longitude
+          );
 
           setForm((prev) => ({
             ...prev,
@@ -213,12 +175,15 @@ const AddEquipment = () => {
             longitude: String(longitude),
           }));
 
-          setLocationMessage("Location detected successfully!");
+          setLocationMessage(
+            "Location detected successfully!"
+          );
 
           await Swal.fire({
             icon: "success",
             title: "Location Detected!",
-            text: "Location details have been filled automatically. Please verify them before submitting.",
+            text:
+              "Location details have been filled automatically. Please verify them before submitting.",
             confirmButtonColor: "#198754",
           });
         } catch (error) {
@@ -231,13 +196,15 @@ const AddEquipment = () => {
           }));
 
           setLocationMessage(
-            "Coordinates detected, but address lookup failed.",
+            "Coordinates detected, but address lookup failed."
           );
 
           Swal.fire({
             icon: "warning",
             title: "Address Lookup Failed",
-            text: error.message || "Please enter your address manually.",
+            text:
+              error.message ||
+              "Please enter your address manually.",
           });
         } finally {
           setLocationLoading(false);
@@ -247,15 +214,19 @@ const AddEquipment = () => {
         setLocationLoading(false);
         setLocationMessage("");
 
-        let message = "Unable to get your current location.";
+        let message =
+          "Unable to get your current location.";
 
         if (error.code === error.PERMISSION_DENIED) {
           message =
             "Location permission was denied. Please allow location access.";
-        } else if (error.code === error.POSITION_UNAVAILABLE) {
+        } else if (
+          error.code === error.POSITION_UNAVAILABLE
+        ) {
           message = "Your current location is unavailable.";
         } else if (error.code === error.TIMEOUT) {
-          message = "Location request timed out. Please try again.";
+          message =
+            "Location request timed out. Please try again.";
         }
 
         Swal.fire("Location Error", message, "error");
@@ -264,217 +235,198 @@ const AddEquipment = () => {
         enableHighAccuracy: true,
         timeout: 20000,
         maximumAge: 0,
-      },
+      }
     );
   };
 
   // Submit equipment
- 
-const handleSubmit = async (e) => {
-  e.preventDefault();
+  const handleSubmit = async (e) => {
+    e.preventDefault();
 
-  // 1. Validate equipment name
-  if (!form.name.trim()) {
-    Swal.fire("Required", "Please enter equipment name.", "warning");
-    return;
-  }
+    // 1. Validate equipment name
+    if (!form.name.trim()) {
+      Swal.fire(
+        "Required",
+        "Please enter equipment name.",
+        "warning"
+      );
+      return;
+    }
 
-  // 2. Validate equipment type
-  if (!form.type.trim()) {
-    Swal.fire("Required", "Please select equipment type.", "warning");
-    return;
-  }
+    // 2. Validate equipment type
+    if (!form.type.trim()) {
+      Swal.fire(
+        "Required",
+        "Please select equipment type.",
+        "warning"
+      );
+      return;
+    }
 
-  // 3. Validate hourly price
-  if (!form.pricePerHour || Number(form.pricePerHour) <= 0) {
-    Swal.fire("Invalid Price", "Enter a valid hourly price.", "warning");
-    return;
-  }
+    // 3. Validate hourly price
+    if (
+      !form.pricePerHour ||
+      Number(form.pricePerHour) <= 0
+    ) {
+      Swal.fire(
+        "Invalid Price",
+        "Enter a valid hourly price.",
+        "warning"
+      );
+      return;
+    }
 
-  // 4. Validate location
-  if (!form.village.trim()) {
-    Swal.fire("Required", "Please enter village/location.", "warning");
-    return;
-  }
+    // 4. Validate location
+    if (!form.village.trim()) {
+      Swal.fire(
+        "Required",
+        "Please enter village/location.",
+        "warning"
+      );
+      return;
+    }
 
-  // 5. Validate owner
-  const ownerId = getOwnerId();
+    // 5. Validate owner
+    const ownerId = getOwnerId();
 
-  if (!ownerId) {
-    Swal.fire(
-      "Login Required",
-      "Owner information not found. Please login again.",
-      "warning"
-    );
-    return;
-  }
+    if (!ownerId) {
+      Swal.fire(
+        "Login Required",
+        "Owner information not found. Please login again.",
+        "warning"
+      );
+      return;
+    }
 
-  // 6. Validate image when upload mode is selected
-  if (imageMode === "upload") {
-    if (!selectedImage) {
+    // 6. Validate uploaded MediaFile
+    if (!uploadedMedia?.fileUrl) {
       Swal.fire(
         "Image Required",
-        "Please choose an equipment image.",
+        "Please upload an equipment image.",
         "warning"
       );
       return;
     }
 
-    if (!(selectedImage instanceof File)) {
-      Swal.fire(
-        "Invalid Image",
-        "Selected image is not a valid File object.",
-        "warning"
+    try {
+      setLoading(true);
+
+      // 7. Create multipart FormData
+      const payload = new FormData();
+
+      payload.append("name", form.name.trim());
+      payload.append(
+        "type",
+        form.type.trim().toUpperCase()
       );
-      return;
-    }
-
-    if (selectedImage.size === 0) {
-      Swal.fire(
-        "Empty Image",
-        "Selected image has zero bytes. Please choose another image.",
-        "warning"
+      payload.append(
+        "description",
+        form.description.trim()
       );
-      return;
-    }
-
-    if (selectedImage.size > 5 * 1024 * 1024) {
-      Swal.fire(
-        "Image Too Large",
-        "Image size must not exceed 5 MB.",
-        "warning"
+      payload.append(
+        "pricePerHour",
+        String(Number(form.pricePerHour))
       );
-      return;
-    }
-
-    if (!selectedImage.type.startsWith("image/")) {
-      Swal.fire(
-        "Invalid Image",
-        "Please select a valid image format.",
-        "warning"
+      payload.append(
+        "operatorAvailable",
+        String(form.operatorAvailable)
       );
-      return;
-    }
-  }
+      payload.append("village", form.village.trim());
+      payload.append("district", form.district.trim());
+      payload.append("state", form.state.trim());
+      payload.append("pincode", form.pincode.trim());
+      payload.append("latitude", form.latitude || "");
+      payload.append("longitude", form.longitude || "");
+      payload.append("ownerId", String(Number(ownerId)));
+      payload.append("available", String(form.available));
 
-  // 7. Validate image URL mode
-  if (imageMode === "url" && !form.imageUrl.trim()) {
-    Swal.fire(
-      "Image Required",
-      "Please enter an equipment image URL.",
-      "warning"
-    );
-    return;
-  }
+      // 8. Send MediaFile URL instead of the original file
+      payload.append("imageUrl", uploadedMedia.fileUrl);
 
-  try {
-    setLoading(true);
+      // Debug FormData
+      console.log(
+        "========== EQUIPMENT FORMDATA =========="
+      );
 
-    // 8. Create multipart FormData
-    const payload = new FormData();
-
-    payload.append("name", form.name.trim());
-    payload.append("type", form.type.trim().toUpperCase());
-    payload.append("description", form.description.trim());
-    payload.append("pricePerHour", String(Number(form.pricePerHour)));
-    payload.append("operatorAvailable", String(form.operatorAvailable));
-    payload.append("village", form.village.trim());
-    payload.append("district", form.district.trim());
-    payload.append("state", form.state.trim());
-    payload.append("pincode", form.pincode.trim());
-    payload.append("latitude", form.latitude || "");
-    payload.append("longitude", form.longitude || "");
-    payload.append("ownerId", String(Number(ownerId)));
-    payload.append("available", String(form.available));
-
-    // 9. Append actual image file
-    if (imageMode === "upload") {
-      payload.append("image", selectedImage, selectedImage.name);
-
-      console.log("Selected image before upload:", {
-        name: selectedImage.name,
-        size: selectedImage.size,
-        type: selectedImage.type,
-        isFile: selectedImage instanceof File
-      });
-    } else {
-      payload.append("imageUrl", form.imageUrl.trim());
-    }
-
-    // 10. Inspect actual FormData
-    console.log("========== EQUIPMENT FORMDATA ==========");
-
-    for (const [key, value] of payload.entries()) {
-      if (value instanceof File) {
-        console.log(key, {
-          name: value.name,
-          size: value.size,
-          type: value.type,
-          isFile: true
-        });
-      } else {
+      for (const [key, value] of payload.entries()) {
         console.log(key, value);
       }
+
+      console.log(
+        "Uploaded MediaFile:",
+        uploadedMedia
+      );
+
+      console.log(
+        "========================================"
+      );
+
+      // 9. Submit equipment
+      // Do not manually set Content-Type.
+      // Axios must generate the multipart boundary.
+      const response = await api.post(
+        "/equipment",
+        payload
+      );
+
+      // 10. Success
+      await Swal.fire({
+        icon: "success",
+        title: "Equipment Added!",
+        text:
+          response.data?.message ||
+          "Your equipment has been successfully listed.",
+        confirmButtonColor: "#198754",
+      });
+
+      // 11. Reset form
+      setForm({ ...initialForm });
+      setUploadedMedia(null);
+      setLocationMessage("");
+
+      // 12. Navigate
+      navigate("/owner/equipment");
+    } catch (error) {
+      console.error("Add equipment error:", error);
+      console.error(
+        "Backend response:",
+        error.response?.data
+      );
+      console.error(
+        "HTTP status:",
+        error.response?.status
+      );
+
+      Swal.fire({
+        icon: "error",
+        title: "Unable to Add Equipment",
+        text:
+          error.response?.data?.message ||
+          error.response?.data?.error ||
+          error.message ||
+          "Something went wrong. Please try again.",
+        confirmButtonColor: "#d33",
+      });
+    } finally {
+      setLoading(false);
     }
-
-    console.log("========================================");
-
-    // 11. Send request
-    // Do not manually set Content-Type.
-    const response = await api.post("/equipment", payload);
-
-    // 12. Success
-    await Swal.fire({
-      icon: "success",
-      title: "Equipment Added!",
-      text:
-        response.data?.message ||
-        "Your equipment has been successfully listed.",
-      confirmButtonColor: "#198754"
-    });
-
-    // 13. Reset form
-    clearUploadedImage();
-
-    setSelectedImage(null);
-    setForm(initialForm);
-    setImagePreview("");
-    setLocationMessage("");
-
-    // 14. Navigate
-    navigate("/owner/equipment");
-
-  } catch (error) {
-    console.error("Add equipment error:", error);
-
-    console.error("Backend response:", error.response?.data);
-    console.error("HTTP status:", error.response?.status);
-
-    Swal.fire({
-      icon: "error",
-      title: "Unable to Add Equipment",
-      text:
-        error.response?.data?.message ||
-        error.response?.data?.error ||
-        error.message ||
-        "Something went wrong. Please try again.",
-      confirmButtonColor: "#d33"
-    });
-
-  } finally {
-    setLoading(false);
-  }
-};
-
+  };
 
   return (
     <div className="add-equipment-page">
       {/* Header */}
       <div className="add-equipment-header">
         <div>
-          <span className="add-equipment-eyebrow">OWNER DASHBOARD</span>
+          <span className="add-equipment-eyebrow">
+            OWNER DASHBOARD
+          </span>
+
           <h1>🚜 Add Equipment</h1>
-          <p>List your agricultural equipment for nearby farmers.</p>
+
+          <p>
+            List your agricultural equipment for nearby
+            farmers.
+          </p>
         </div>
 
         <button
@@ -486,16 +438,23 @@ const handleSubmit = async (e) => {
         </button>
       </div>
 
-      <form className="add-equipment-form" onSubmit={handleSubmit}>
+      <form
+        className="add-equipment-form"
+        onSubmit={handleSubmit}
+      >
         {/* Equipment Details */}
         <div className="equipment-form-section">
           <h2>Equipment Details</h2>
-          <p>Enter the basic information about your equipment.</p>
+
+          <p>
+            Enter the basic information about your equipment.
+          </p>
 
           <div className="equipment-form-grid">
             <div className="equipment-field">
               <label htmlFor="equipment-name">
-                Equipment Name <span className="required-star">*</span>
+                Equipment Name{" "}
+                <span className="required-star">*</span>
               </label>
 
               <input
@@ -511,7 +470,8 @@ const handleSubmit = async (e) => {
 
             <div className="equipment-field">
               <label htmlFor="equipment-type">
-                Equipment Type <span className="required-star">*</span>
+                Equipment Type{" "}
+                <span className="required-star">*</span>
               </label>
 
               <select
@@ -521,7 +481,9 @@ const handleSubmit = async (e) => {
                 onChange={handleChange}
                 required
               >
-                <option value="">-- Select Equipment Type --</option>
+                <option value="">
+                  -- Select Equipment Type --
+                </option>
                 <option value="TRACTOR">Tractor</option>
                 <option value="ROTAVATOR">Rotavator</option>
                 <option value="CULTIVATOR">Cultivator</option>
@@ -537,7 +499,8 @@ const handleSubmit = async (e) => {
 
             <div className="equipment-field">
               <label htmlFor="pricePerHour">
-                Price Per Hour (₹) <span className="required-star">*</span>
+                Price Per Hour (₹){" "}
+                <span className="required-star">*</span>
               </label>
 
               <input
@@ -563,13 +526,18 @@ const handleSubmit = async (e) => {
                   checked={form.operatorAvailable}
                   onChange={handleChange}
                 />
-                <span>Operator available with equipment</span>
+
+                <span>
+                  Operator available with equipment
+                </span>
               </label>
             </div>
           </div>
 
           <div className="equipment-field equipment-description-field">
-            <label htmlFor="description">Description</label>
+            <label htmlFor="description">
+              Description
+            </label>
 
             <textarea
               id="description"
@@ -582,86 +550,51 @@ const handleSubmit = async (e) => {
           </div>
         </div>
 
-        {/* Equipment Image */}
+        {/* Equipment Image - MediaFile API */}
         <div className="equipment-form-section">
           <h2>Equipment Image</h2>
-          <p>Upload an equipment image or provide an image URL.</p>
 
-          <div className="image-mode-selector">
-            <button
-              type="button"
-              className={imageMode === "upload" ? "active" : ""}
-              onClick={() => handleImageModeChange("upload")}
-            >
-              📁 Upload from System
-            </button>
+          <p>
+            Upload an equipment photo. The image will be
+            stored using the MediaFile service.
+          </p>
 
-            <button
-              type="button"
-              className={imageMode === "url" ? "active" : ""}
-              onClick={() => handleImageModeChange("url")}
-            >
-              🔗 Image URL
-            </button>
-          </div>
-
-          {imageMode === "upload" && (
+          {!uploadedMedia ? (
             <div className="equipment-field">
-              <label>Select Equipment Image</label>
+              <label>
+                Select Equipment Image{" "}
+                <span className="required-star">*</span>
+              </label>
 
-              <div className="custom-file-upload">
-                <input
-                  ref={fileInputRef}
-                  id="equipment-image"
-                  type="file"
-                  accept="image/jpeg,image/png,image/webp"
-                  onChange={handleImageSelect}
-                  hidden
-                />
-
-                <button
-                  type="button"
-                  className="choose-image-btn"
-                  onClick={() => fileInputRef.current?.click()}
-                >
-                  <span className="upload-icon">📷</span>
-                  <span>Choose Image</span>
-                </button>
-
-                <span className="selected-file-name">
-                  {selectedImage ? selectedImage.name : "No image selected"}
-                </span>
-              </div>
-
-              <small>JPG, PNG or WEBP. Maximum file size: 5 MB.</small>
-            </div>
-          )}
-
-          {imageMode === "url" && (
-            <div className="equipment-field">
-              <label htmlFor="imageUrl">Image URL</label>
-
-              <input
-                id="imageUrl"
-                type="url"
-                name="imageUrl"
-                value={form.imageUrl}
-                onChange={(e) => {
-                  clearUploadedImage();
-                  handleChange(e);
-                }}
-                placeholder="https://example.com/tractor.jpg"
+              <MediaUploader
+                category="EQUIPMENT"
+                maxSizeMB={5}
+                onUpload={handleMediaUpload}
               />
-            </div>
-          )}
 
-          {imagePreview && (
+              <small>
+                Select an image file. Maximum file size: 5 MB.
+              </small>
+            </div>
+          ) : (
             <div className="equipment-image-preview">
-              <img
-                src={imagePreview}
-                alt="Equipment preview"
-                onError={() => setImagePreview("")}
+              <MediaImage
+                media={uploadedMedia}
+                alt="Uploaded equipment"
               />
+
+              <p>
+                <strong>Image uploaded successfully.</strong>
+              </p>
+
+              <button
+                type="button"
+                className="cancel-equipment-btn"
+                onClick={handleRemoveImage}
+                disabled={loading}
+              >
+                Remove Image
+              </button>
             </div>
           )}
         </div>
@@ -669,9 +602,10 @@ const handleSubmit = async (e) => {
         {/* Equipment Location */}
         <div className="equipment-form-section">
           <h2>Equipment Location</h2>
+
           <p>
-            Detect your current location to automatically fill your address and
-            GPS coordinates.
+            Detect your current location to automatically
+            fill your address and GPS coordinates.
           </p>
 
           <button
@@ -687,7 +621,10 @@ const handleSubmit = async (e) => {
           </button>
 
           {locationMessage && (
-            <p className="location-status-message" role="status">
+            <p
+              className="location-status-message"
+              role="status"
+            >
               {locationMessage}
             </p>
           )}
@@ -695,7 +632,8 @@ const handleSubmit = async (e) => {
           <div className="equipment-form-grid">
             <div className="equipment-field">
               <label htmlFor="village">
-                Village / Location <span className="required-star">*</span>
+                Village / Location{" "}
+                <span className="required-star">*</span>
               </label>
 
               <input
@@ -793,7 +731,10 @@ const handleSubmit = async (e) => {
               checked={form.available}
               onChange={handleChange}
             />
-            <span>Make this equipment available for booking</span>
+
+            <span>
+              Make this equipment available for booking
+            </span>
           </label>
         </div>
 
@@ -813,7 +754,9 @@ const handleSubmit = async (e) => {
             className="save-equipment-btn"
             disabled={loading || locationLoading}
           >
-            {loading ? "Adding Equipment..." : "➕ Add Equipment"}
+            {loading
+              ? "Adding Equipment..."
+              : "➕ Add Equipment"}
           </button>
         </div>
       </form>

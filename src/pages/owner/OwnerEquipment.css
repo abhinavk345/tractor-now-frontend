@@ -190,3 +190,212 @@
     width: 100%;
   }
 }
+
+.owner-equipment-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.owner-equipment-image-fallback {
+  width: 100%;
+  height: 100%;
+  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #64748b;
+  background: #f1f5f9;
+}
+
+.owner-equipment-header h1,
+.owner-equipment-details p,
+.owner-equipment-card-actions button,
+.owner-equipment-back-btn,
+.owner-add-equipment-btn,
+.owner-equipment-empty button,
+.owner-equipment-error button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.owner-equipment-details p {
+  flex-wrap: wrap;
+}
+
+.owner-equipment-message {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.owner-equipment-error {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+
+/* Selection toolbar */
+.owner-equipment-selection-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 15px;
+  padding: 16px 20px;
+  margin-bottom: 20px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.owner-equipment-select-all,
+.owner-equipment-card-select {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-weight: 600;
+  color: #334155;
+}
+
+.owner-equipment-select-all input,
+.owner-equipment-card-select input {
+  position: absolute;
+  opacity: 0;
+  width: 1px;
+  height: 1px;
+}
+
+/* Circular checkbox */
+.custom-checkbox-circle {
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  border: 2px solid #94a3b8;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  background: #ffffff;
+  transition: all 0.2s ease;
+}
+
+.owner-equipment-select-all input:checked + .custom-checkbox-circle,
+.owner-equipment-card-select input:checked + .custom-checkbox-circle {
+  background: #16a34a;
+  border-color: #16a34a;
+}
+
+.owner-equipment-select-all input:focus-visible + .custom-checkbox-circle,
+.owner-equipment-card-select input:focus-visible + .custom-checkbox-circle {
+  outline: 3px solid rgba(22, 163, 74, 0.25);
+  outline-offset: 3px;
+}
+
+/* Card selection */
+.owner-equipment-card {
+  position: relative;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.owner-equipment-card.selected {
+  border: 2px solid #16a34a;
+  box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.10);
+}
+
+.owner-equipment-card-select {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 2;
+  padding: 5px;
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+}
+
+/* Bulk actions */
+.owner-equipment-selection-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+
+.owner-equipment-selected-count {
+  font-size: 14px;
+  color: #64748b;
+  font-weight: 600;
+}
+
+.owner-equipment-bulk-delete {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: none;
+  border-radius: 8px;
+  background: #dc2626;
+  color: #ffffff;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.owner-equipment-bulk-delete:hover:not(:disabled) {
+  background: #b91c1c;
+}
+
+.owner-equipment-bulk-delete:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Equipment images */
+.owner-equipment-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.owner-equipment-image-fallback {
+  width: 100%;
+  height: 100%;
+  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  color: #64748b;
+  background: #f1f5f9;
+}
+
+/* Responsive */
+@media (max-width: 600px) {
+  .owner-equipment-selection-toolbar {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .owner-equipment-selection-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .owner-equipment-bulk-delete {
+    padding: 9px 12px;
+    font-size: 13px;
+  }
+}

@@ -2,6 +2,7 @@
 package com.sita.enterprises.TractorNow.config;
 
 import com.sita.enterprises.TractorNow.security.JwtAuthenticationFilter;
+
 import lombok.RequiredArgsConstructor;
 
 import org.springframework.context.annotation.Bean;
@@ -44,8 +45,13 @@ public class SecurityConfig {
                 // Authorization rules
                 .authorizeHttpRequests(auth -> auth
 
-                        // Allow CORS preflight requests
-                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        // -----------------------------------------
+                        // CORS PREFLIGHT REQUESTS
+                        // -----------------------------------------
+                        .requestMatchers(
+                                HttpMethod.OPTIONS,
+                                "/**"
+                        ).permitAll()
 
                         // -----------------------------------------
                         // PUBLIC AUTHENTICATION ENDPOINTS
@@ -71,6 +77,34 @@ public class SecurityConfig {
                         ).permitAll()
 
                         // -----------------------------------------
+                        // MEDIA / FILE MANAGEMENT APIs
+                        // -----------------------------------------
+
+                        // Upload files: authenticated users
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/files/upload"
+                        ).authenticated()
+
+                        // Delete files: authenticated users
+                        .requestMatchers(
+                                HttpMethod.DELETE,
+                                "/api/files/**"
+                        ).authenticated()
+
+                        // Retrieve file metadata: authenticated users
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/files",
+                                "/api/files/**"
+                        ).authenticated()
+
+                        // Other file API methods also require authentication
+                        .requestMatchers(
+                                "/api/files/**"
+                        ).authenticated()
+
+                        // -----------------------------------------
                         // PUBLIC EQUIPMENT ENDPOINTS
                         // Anyone can view equipment
                         // -----------------------------------------
@@ -78,11 +112,13 @@ public class SecurityConfig {
                                 HttpMethod.GET,
                                 "/api/equipment",
                                 "/api/equipment/",
-                                "/uploads/**",
-                                "/api/equipment/**"
+                                "/api/equipment/**",
+                                "/uploads/**"
                         ).permitAll()
 
-                        // Public equipment category images
+                        // -----------------------------------------
+                        // PUBLIC EQUIPMENT CATEGORY IMAGES
+                        // -----------------------------------------
                         .requestMatchers(
                                 "/api/equipment-category-images",
                                 "/api/equipment-category-images/**"
@@ -90,7 +126,7 @@ public class SecurityConfig {
 
                         // -----------------------------------------
                         // ADD EQUIPMENT
-                        // Only equipment owners can add equipment
+                        // Only equipment owners
                         // -----------------------------------------
                         .requestMatchers(
                                 HttpMethod.POST,
@@ -155,7 +191,7 @@ public class SecurityConfig {
                                 "/api/ai/chat/stream"
                         ).authenticated()
 
-                        // All other endpoints require authentication
+                        // All remaining endpoints require authentication
                         .anyRequest().authenticated()
                 )
 

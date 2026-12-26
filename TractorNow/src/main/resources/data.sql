@@ -105,3 +105,29 @@ AND NOT EXISTS (
       AND existing.name = sample.name
       AND existing.type = sample.type
 );
+INSERT INTO users (
+    full_name,
+    email,
+    mobile,
+    role,
+    active,
+    mobile_verified,
+    email_verified,
+    created_at,
+    updated_at
+)
+SELECT
+    'TractorNow Demo Owner',
+    'demo.owner@tractornow.local',
+    '0000000000',
+    'EQUIPMENT_OWNER',
+    TRUE,
+    FALSE,
+    FALSE,
+    NOW(),
+    NOW()
+WHERE NOT EXISTS (
+    SELECT 1
+    FROM users
+    WHERE email = 'demo.owner@tractornow.local'
+);
