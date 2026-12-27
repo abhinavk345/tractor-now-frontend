@@ -203,6 +203,28 @@ public class SecurityConfig {
                                 "/api/ai/chat/stream"
                         ).authenticated()
 
+                                // -----------------------------------------
+// PAYMENT ENDPOINTS
+// Authenticated users can create payments.
+// Only admins can verify payments.
+// -----------------------------------------
+                                .requestMatchers(
+                                        HttpMethod.POST,
+                                        "/api/payments/booking/**"
+                                ).hasAnyAuthority(
+                                        "ROLE_FARMER",
+                                        "ROLE_ADMIN"
+                                )
+
+                                .requestMatchers(
+                                        HttpMethod.POST,
+                                        "/api/payments/*/verify"
+                                ).hasAuthority("ROLE_ADMIN")
+
+                                .requestMatchers(
+                                        "/api/payments/**"
+                                ).authenticated()
+
                         // -----------------------------------------
                         // EVERYTHING ELSE
                         // -----------------------------------------
@@ -233,7 +255,9 @@ public class SecurityConfig {
         CorsConfiguration configuration = new CorsConfiguration();
 
         configuration.setAllowedOrigins(
-                List.of("http://localhost:5173", "https://stopwatch-nibble-scenic.ngrok-free.dev")
+                List.of("http://localhost:5173",
+                        "https://stopwatch-nibble-scenic.ngrok-free.dev",
+                        "https://kdg8kt23-5173.inc1.devtunnels.ms")
         );
 
         configuration.setAllowedMethods(

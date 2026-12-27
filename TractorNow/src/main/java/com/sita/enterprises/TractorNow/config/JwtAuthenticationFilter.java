@@ -18,6 +18,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
@@ -41,36 +42,76 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             FilterChain filterChain
     ) throws ServletException, IOException {
 
-        String header = request.getHeader("Authorization");
-
-        // No token: continue and let Spring Security
-        // decide whether the endpoint is public or protected.
-        if (header == null || !header.startsWith("Bearer ")) {
-            filterChain.doFilter(request, response);
-            return;
-        }
-
-        String token = header.substring(7).trim();
-
-        if (token.isEmpty()) {
-            SecurityContextHolder.clearContext();
-            filterChain.doFilter(request, response);
-            return;
-        }
+        String requestUri = request.getRequestURI();
+        String method = request.getMethod();
 
         try {
 
-            // Validate JWT
+            // =====================================
+            // 1. READ AUTHORIZATION HEADER
+            // =====================================
+
+            String authorizationHeader =
+                    request.getHeader("Authorization");
+
+            if (authorizationHeader == null ||
+                    authorizationHeader.isBlank() ||
+                    !authorizationHeader.startsWith("Bearer ")) {
+
+                log.debug(
+                        "No Bearer token found for {} {}",
+                        method,
+                        requestUri
+                );
+
+                filterChain.doFilter(request, response);
+                return;
+            }
+
+            // =====================================
+            // 2. EXTRACT JWT
+            // =====================================
+
+            String token =
+                    authorizationHeader.substring(7).trim();
+
+            if (token.isEmpty()) {
+
+                log.warn(
+                        "Empty JWT received for {} {}",
+                        method,
+                        requestUri
+                );
+
+                SecurityContextHolder.clearContext();
+
+                filterChain.doFilter(request, response);
+                return;
+            }
+
+            // =====================================
+            // 3. AVOID OVERWRITING EXISTING AUTH
+            // =====================================
+
+            if (SecurityContextHolder.getContext()
+                    .getAuthentication() != null) {
+
+                filterChain.doFilter(request, response);
+                return;
+            }
+
+            // =====================================
+            // 4. VALIDATE JWT
+            // =====================================
+
             Claims claims = jwtService.validateToken(token);
 
-            String tokenType = claims.get("tokenType", String.class);
-            String subject = claims.getSubject();
-            String role = claims.get("role", String.class);
+            if (claims == null) {
 
-            // Only ACCESS tokens are accepted
-            if (!"ACCESS".equals(tokenType)) {
-
-                log.warn("Rejected JWT: Invalid token type");
+                log.warn(
+                        "JWT validation returned null for {}",
+                        requestUri
+                );
 
                 SecurityContextHolder.clearContext();
 
@@ -78,10 +119,46 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 return;
             }
 
-            // Validate user ID
+            // =====================================
+            // 5. EXTRACT TOKEN CLAIMS
+            // =====================================
+
+            String tokenType =
+                    claims.get("tokenType", String.class);
+
+            String subject = claims.getSubject();
+
+            String role =
+                    claims.get("role", String.class);
+
+            // =====================================
+            // 6. VALIDATE ACCESS TOKEN
+            // =====================================
+
+            if (tokenType == null ||
+                    !"ACCESS".equalsIgnoreCase(tokenType.trim())) {
+
+                log.warn(
+                        "Rejected JWT: Invalid token type for {}",
+                        requestUri
+                );
+
+                SecurityContextHolder.clearContext();
+
+                filterChain.doFilter(request, response);
+                return;
+            }
+
+            // =====================================
+            // 7. VALIDATE USER ID
+            // =====================================
+
             if (subject == null || subject.isBlank()) {
 
-                log.warn("Rejected JWT: Missing subject");
+                log.warn(
+                        "Rejected JWT: Missing subject for {}",
+                        requestUri
+                );
 
                 SecurityContextHolder.clearContext();
 
@@ -89,10 +166,48 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 return;
             }
 
-            // Validate role
+            Long userId;
+
+            try {
+
+                userId = Long.valueOf(subject.trim());
+
+            } catch (NumberFormatException exception) {
+
+                log.warn(
+                        "Rejected JWT: Invalid user ID subject for {}",
+                        requestUri
+                );
+
+                SecurityContextHolder.clearContext();
+
+                filterChain.doFilter(request, response);
+                return;
+            }
+
+            if (userId <= 0) {
+
+                log.warn(
+                        "Rejected JWT: Invalid user ID {}",
+                        userId
+                );
+
+                SecurityContextHolder.clearContext();
+
+                filterChain.doFilter(request, response);
+                return;
+            }
+
+            // =====================================
+            // 8. VALIDATE AND NORMALIZE ROLE
+            // =====================================
+
             if (role == null || role.isBlank()) {
 
-                log.warn("Rejected JWT: Missing role");
+                log.warn(
+                        "Rejected JWT: Missing role for user {}",
+                        userId
+                );
 
                 SecurityContextHolder.clearContext();
 
@@ -100,14 +215,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 return;
             }
 
-            Long userId = Long.valueOf(subject);
+            role = role.trim().toUpperCase();
 
-            // Normalize authority
             String authority = role.startsWith("ROLE_")
                     ? role
                     : "ROLE_" + role;
 
-            // Create authentication object
+            // =====================================
+            // 9. CREATE AUTHENTICATION
+            // =====================================
+
             UsernamePasswordAuthenticationToken authentication =
                     new UsernamePasswordAuthenticationToken(
                             userId,
@@ -117,26 +234,45 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                             )
                     );
 
-            // Set authenticated user in SecurityContext
+            authentication.setDetails(
+                    new WebAuthenticationDetailsSource()
+                            .buildDetails(request)
+            );
+
+            // =====================================
+            // 10. SET SECURITY CONTEXT
+            // =====================================
+
             SecurityContextHolder.getContext()
                     .setAuthentication(authentication);
 
-            log.debug(
-                    "JWT authentication successful for user ID: {}",
-                    userId
+            log.info(
+                    "JWT authenticated successfully | User ID: {} | Role: {} | Request: {} {}",
+                    userId,
+                    authority,
+                    method,
+                    requestUri
             );
 
         } catch (Exception exception) {
 
-            // Invalid or expired token
-            log.warn(
-                    "JWT authentication failed for request {}: {}",
-                    request.getRequestURI(),
-                    exception.getMessage()
-            );
+            // =====================================
+            // 11. HANDLE INVALID / EXPIRED JWT
+            // =====================================
 
             SecurityContextHolder.clearContext();
+
+            log.warn(
+                    "JWT authentication failed | Request: {} {} | Reason: {}",
+                    method,
+                    requestUri,
+                    exception.getMessage()
+            );
         }
+
+        // =====================================
+        // 12. CONTINUE FILTER CHAIN
+        // =====================================
 
         filterChain.doFilter(request, response);
     }

@@ -1,3 +1,4 @@
+
 import React, { useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
 import api from "../../services/AuthService";
@@ -10,34 +11,134 @@ const PaymentCheckout = ({ bookingId, amount }) => {
   const [error, setError] = useState("");
 
   const createPayment = async () => {
+    if (loading) return;
+
     try {
       setLoading(true);
       setError("");
       setPayment(null);
 
+      // Validate booking ID
+      if (!bookingId || !Number.isInteger(Number(bookingId))) {
+        setError("Invalid booking ID. Please refresh and try again.");
+        return;
+      }
+
+      // Get access token
       const token = localStorage.getItem("token");
+
+      if (!token) {
+        setError("Your session has expired. Please login again.");
+        return;
+      }
+
+      // Decode JWT payload for debugging only.
+      // Never log or share the actual token.
+      let tokenPayload = null;
+
+      try {
+        const payload = token.split(".")[1];
+        tokenPayload = JSON.parse(
+          atob(payload.replace(/-/g, "+").replace(/_/g, "/"))
+        );
+      } catch {
+        setError("Invalid login session. Please login again.");
+        return;
+      }
+
+      // Check token expiration
+      if (
+        tokenPayload.exp &&
+        tokenPayload.exp * 1000 <= Date.now()
+      ) {
+        setError("Your session has expired. Please login again.");
+        return;
+      }
+
+      console.log("Creating payment:", {
+        bookingId,
+        paymentMethod: method,
+        userId: tokenPayload.sub,
+        role: tokenPayload.role,
+        tokenType: tokenPayload.tokenType,
+      });
 
       const response = await api.post(
         `/payments/booking/${bookingId}`,
-        { paymentMethod: method },
         {
-          headers: token
-            ? { Authorization: `Bearer ${token}` }
-            : {},
+          paymentMethod: method,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
         }
       );
 
-      setPayment(response.data?.data ?? response.data);
-    } catch (err) {
-      console.error("Payment creation error:", err);
+      const responseData = response.data;
 
-      setError(
+      // Supports both wrapped and unwrapped API responses.
+      const paymentData =
+        responseData?.data ??
+        responseData?.payment ??
+        responseData;
+
+      if (!paymentData || !paymentData.paymentMethod) {
+        console.error("Unexpected payment response:", responseData);
+        setError("Payment was created, but the server returned an unexpected response.");
+        return;
+      }
+
+      setPayment(paymentData);
+
+      console.log("Payment created successfully:", {
+        paymentId: paymentData.id,
+        paymentMethod: paymentData.paymentMethod,
+        status: paymentData.status,
+      });
+
+    } catch (err) {
+      const status = err.response?.status;
+      const serverMessage =
         err.response?.data?.message ||
-          "Unable to create payment. Please try again."
-      );
+        err.response?.data?.error;
+
+      console.error("Payment creation error:", {
+        status,
+        message: serverMessage,
+        response: err.response?.data,
+        bookingId,
+        paymentMethod: method,
+      });
+
+      if (status === 401) {
+        setError("Your session is invalid or expired. Please login again.");
+      } else if (status === 403) {
+        setError(
+          serverMessage ||
+          "Access denied. Check your account role and booking ownership."
+        );
+      } else if (status === 404) {
+        setError("Booking or payment endpoint not found.");
+      } else if (status === 400) {
+        setError(serverMessage || "Invalid payment request.");
+      } else if (!err.response) {
+        setError("Unable to connect to the server. Check your connection.");
+      } else {
+        setError(serverMessage || "Unable to create payment. Please try again.");
+      }
+
     } finally {
       setLoading(false);
     }
+  };
+
+  const selectMethod = (selectedMethod) => {
+    if (loading) return;
+
+    setMethod(selectedMethod);
+    setPayment(null);
+    setError("");
   };
 
   return (
@@ -48,10 +149,8 @@ const PaymentCheckout = ({ bookingId, amount }) => {
         <button
           type="button"
           className={method === "UPI" ? "selected" : ""}
-          onClick={() => {
-            setMethod("UPI");
-            setPayment(null);
-          }}
+          onClick={() => selectMethod("UPI")}
+          disabled={loading}
         >
           <span>📱</span>
           <strong>UPI QR</strong>
@@ -60,11 +159,11 @@ const PaymentCheckout = ({ bookingId, amount }) => {
 
         <button
           type="button"
-          className={method === "PAY_AT_SERVICE" ? "selected" : ""}
-          onClick={() => {
-            setMethod("PAY_AT_SERVICE");
-            setPayment(null);
-          }}
+          className={
+            method === "PAY_AT_SERVICE" ? "selected" : ""
+          }
+          onClick={() => selectMethod("PAY_AT_SERVICE")}
+          disabled={loading}
         >
           <span>💵</span>
           <strong>Cash</strong>
@@ -86,7 +185,8 @@ const PaymentCheckout = ({ bookingId, amount }) => {
       <div className="payment-amount">
         Amount to pay:{" "}
         <strong>
-          ₹{Number(amount || 0).toLocaleString("en-IN", {
+          ₹
+          {Number(amount || 0).toLocaleString("en-IN", {
             minimumFractionDigits: 2,
             maximumFractionDigits: 2,
           })}
@@ -98,7 +198,7 @@ const PaymentCheckout = ({ bookingId, amount }) => {
           type="button"
           className="payment-create-button"
           onClick={createPayment}
-          disabled={loading}
+          disabled={loading || !bookingId}
         >
           {loading
             ? "Please wait..."
@@ -108,7 +208,11 @@ const PaymentCheckout = ({ bookingId, amount }) => {
         </button>
       )}
 
-      {error && <p className="payment-error">{error}</p>}
+      {error && (
+        <div className="payment-error" role="alert">
+          {error}
+        </div>
+      )}
 
       {payment && (
         <div className="payment-result">
@@ -118,32 +222,44 @@ const PaymentCheckout = ({ bookingId, amount }) => {
               : "Cash Payment Selected"}
           </h3>
 
-          {payment.paymentMethod === "UPI" && payment.upiUri && (
+          {payment.paymentMethod === "UPI" && (
             <>
-              <div className="payment-qr">
-                <QRCodeSVG
-                  value={payment.upiUri}
-                  size={220}
-                  level="H"
-                  includeMargin
-                />
-              </div>
+              {payment.upiUri ? (
+                <>
+                  <div className="payment-qr">
+                    <QRCodeSVG
+                      value={payment.upiUri}
+                      size={220}
+                      level="H"
+                      includeMargin
+                    />
+                  </div>
 
-              <p>
-                Scan this QR using your UPI application.
-              </p>
+                  <p>
+                    Scan this QR using your UPI application.
+                  </p>
 
-              <a
-                className="upi-open-link"
-                href={payment.upiUri}
-              >
-                Open UPI App
-              </a>
+                  <a
+                    className="upi-open-link"
+                    href={payment.upiUri}
+                  >
+                    Open UPI App
+                  </a>
+                </>
+              ) : (
+                <p className="payment-error">
+                  Payment was created, but the UPI QR information
+                  was not returned by the server.
+                </p>
+              )}
             </>
           )}
 
           <div className="payment-pending">
-            <strong>Payment status: {payment.status || "PENDING"}</strong>
+            <strong>
+              Payment status: {payment.status || "PENDING"}
+            </strong>
+
             <p>
               {payment.paymentMethod === "UPI"
                 ? "Payment will remain pending until it is verified."
