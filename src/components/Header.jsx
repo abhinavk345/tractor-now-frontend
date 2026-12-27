@@ -1,6 +1,14 @@
+
 import React, { useEffect, useState } from "react";
 import { NavLink, useLocation, useNavigate } from "react-router-dom";
 import "./Header.css";
+
+const BUSINESSES = [
+  { id: "tractor", label: "Tractor", icon: "🚜" },
+  { id: "khad", label: "Khad", icon: "🌱" },
+  { id: "medicine", label: "Medicine", icon: "💊" },
+  { id: "kirana", label: "Kirana", icon: "🛒" },
+];
 
 const getUser = () => {
   try {
@@ -10,6 +18,14 @@ const getUser = () => {
   }
 };
 
+const getActiveBusiness = () => {
+  const savedBusiness = localStorage.getItem("activeBusiness");
+
+  return BUSINESSES.some((business) => business.id === savedBusiness)
+    ? savedBusiness
+    : "tractor";
+};
+
 function Header() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -17,6 +33,7 @@ function Header() {
   const [user, setUser] = useState(getUser);
   const [menuOpen, setMenuOpen] = useState(false);
   const [imageError, setImageError] = useState(false);
+  const [activeBusiness, setActiveBusiness] = useState(getActiveBusiness);
 
   const token = localStorage.getItem("token");
 
@@ -26,12 +43,41 @@ function Header() {
     setImageError(false);
   }, [location.pathname]);
 
-  const role = String(user?.role || "")
-    .trim()
-    .toUpperCase();
+  // Keep the selected business synchronized with dashboard events.
+  useEffect(() => {
+    const handleBusinessChange = (event) => {
+      const businessId = event.detail;
+
+      if (BUSINESSES.some((business) => business.id === businessId)) {
+        setActiveBusiness(businessId);
+        localStorage.setItem("activeBusiness", businessId);
+      }
+    };
+
+    window.addEventListener("tractor-business-change", handleBusinessChange);
+
+    return () => {
+      window.removeEventListener(
+        "tractor-business-change",
+        handleBusinessChange
+      );
+    };
+  }, []);
+
+  const handleBusinessChange = (businessId) => {
+    setActiveBusiness(businessId);
+    localStorage.setItem("activeBusiness", businessId);
+
+    window.dispatchEvent(
+      new CustomEvent("tractor-business-change", {
+        detail: businessId,
+      })
+    );
+  };
+
+  const role = String(user?.role || "").trim().toUpperCase();
 
   const isOwner = role === "OWNER" || role === "EQUIPMENT_OWNER";
-
   const isFarmer = role === "FARMER";
 
   const dashboardPath = isFarmer
@@ -65,9 +111,9 @@ function Header() {
         ]
       : [];
 
-  const displayName = user?.fullName || user?.name || user?.email || "Account";
+  const displayName =
+    user?.fullName || user?.name || user?.email || "Account";
 
-  // Supports common profile image field names.
   const profileImage =
     user?.profileImage ||
     user?.profileImageUrl ||
@@ -94,40 +140,30 @@ function Header() {
     navigate(profilePath);
   };
 
-  return (
-    <header className="app-header">
-      <div className="header-container">
-        {/* LEFT SIDE BRAND / DASHBOARD LINK */}
-        <NavLink
-  to={dashboardPath}
-  className="header-brand"
-  aria-label="Go to TractorNow Dashboard"
-  onClick={() => setMenuOpen(false)}
->
-  <span className="brand-icon">🚜</span>
+  
+return (
+  <header className="app-header">
+    <div className="header-container">
 
-  <span className="brand-text">
-    <span className="brand-tractor">Tractor</span>
-    <span className="brand-now">Now</span>
-  </span>
-</NavLink>
+      {/* BRAND */}
+      <NavLink
+        to={dashboardPath}
+        className="header-brand"
+        aria-label="Go to TractorNow Dashboard"
+        onClick={() => setMenuOpen(false)}
+      >
+        <span className="brand-icon">🚜</span>
 
-        {/* MOBILE MENU BUTTON */}
+        <span className="brand-text">
+          <span className="brand-tractor">Tractor</span>
+          <span className="brand-now">Now</span>
+        </span>
+      </NavLink>
 
-        <button
-          type="button"
-          className="mobile-menu-button"
-          onClick={() => setMenuOpen((prev) => !prev)}
-          aria-label="Toggle navigation menu"
-          aria-expanded={menuOpen}
-        >
-          <span></span>
-          <span></span>
-          <span></span>
-        </button>
+      {/* RIGHT SIDE */}
+      <div className="header-right">
 
-        {/* NAVIGATION */}
-
+        {/* DESKTOP NAVIGATION */}
         <nav className={`header-nav ${menuOpen ? "open" : ""}`}>
           {token && user ? (
             <>
@@ -148,8 +184,7 @@ function Header() {
                 </NavLink>
               ))}
 
-              {/* PROFILE BUTTON */}
-
+              {/* PROFILE */}
               <div className="header-account">
                 <button
                   type="button"
@@ -172,11 +207,8 @@ function Header() {
                   )}
 
                   <span className="account-name">{displayName}</span>
-
                   <span className="profile-arrow">›</span>
                 </button>
-
-                {/* LOGOUT */}
 
                 <button
                   type="button"
@@ -185,6 +217,32 @@ function Header() {
                 >
                   Logout
                 </button>
+              </div>
+
+              {/* BUSINESS RADIO BUTTONS BELOW PROFILE */}
+              <div
+                className="header-business-selector"
+                role="radiogroup"
+                aria-label="Select business dashboard"
+              >
+                {BUSINESSES.map((business) => (
+                  <label
+                    key={business.id}
+                    className={`header-business-option ${
+                      activeBusiness === business.id ? "active" : ""
+                    }`}
+                  >
+                    <input
+                      type="radio"
+                      name="activeBusiness"
+                      value={business.id}
+                      checked={activeBusiness === business.id}
+                      onChange={() => handleBusinessChange(business.id)}
+                    />
+                    <span>{business.icon}</span>
+                    <span>{business.label}</span>
+                  </label>
+                ))}
               </div>
             </>
           ) : (
@@ -204,9 +262,25 @@ function Header() {
             </div>
           )}
         </nav>
+
+        {/* MOBILE MENU BUTTON */}
+        <button
+          type="button"
+          className="mobile-menu-button"
+          onClick={() => setMenuOpen((prev) => !prev)}
+          aria-label="Toggle navigation menu"
+          aria-expanded={menuOpen}
+        >
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+
       </div>
-    </header>
-  );
+    </div>
+  </header>
+);
+
 }
 
 export default Header;

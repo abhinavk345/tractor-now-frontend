@@ -8,6 +8,7 @@
   top: 0;
   left: 0;
   width: 100%;
+  min-height: 100px;
   z-index: 1100;
 
   background: rgba(255, 255, 255, 0.97);
@@ -21,7 +22,7 @@
 .header-container {
   width: 100%;
   max-width: 1600px;
-  min-height: 82px;
+  min-height: 100px;
 
   margin: 0 auto;
   padding: 0 3%;
@@ -29,7 +30,9 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 24px;
+  gap: 18px;
+
+  overflow: visible;
 }
 
 /* =========================================
@@ -39,53 +42,214 @@
 .header-brand {
   display: inline-flex;
   align-items: center;
-  justify-content: flex-start;
-  gap: 12px;
-
-  margin-right: auto;
+  gap: 8px;
+  flex-shrink: 0;
+  overflow: visible;
+  perspective: 900px;
 
   color: #183b25;
-  font-size: 32px;
-  font-weight: 800;
-
   text-decoration: none;
   white-space: nowrap;
 
   cursor: pointer;
-  flex-shrink: 0;
-
-  transition: transform 0.2s ease, color 0.2s ease;
+  transition: color 0.2s ease;
 }
 
 .header-brand:hover {
   color: #26934b;
-  transform: translateY(-1px);
 }
 
-/* Large tractor icon */
+.header-brand .brand-icon {
+  display: inline-block;
+  position: relative;
 
-.app-header .header-brand .brand-icon {
-  display: inline-flex !important;
+  font-size: 36px;
+  line-height: 1;
+  flex-shrink: 0;
 
+  filter: drop-shadow(0 7px 5px rgba(0, 0, 0, 0.25));
+  animation: tractorFastDrive 2.2s cubic-bezier(.4, 0, .6, 1) infinite;
+
+  transform-origin: center;
+  will-change: transform;
+  z-index: 2;
+}
+
+.header-brand .brand-text {
+  display: inline-flex;
   align-items: center;
-  justify-content: center;
 
-  width: 66px;
-  height: 66px;
+  font-size: 48px;
+  font-weight: 1000;
+  line-height: 1.1;
+  letter-spacing: -2px;
 
-  font-size: 56px !important;
-  line-height: 1 !important;
-
+  white-space: nowrap;
   flex-shrink: 0;
 }
 
-.brand-text {
-  display: inline-block;
-  line-height: 1.1;
+.brand-tractor {
+  color: #166534;
+  text-shadow:
+    1px 1px 0 #bbf7d0,
+    2px 2px 0 #86efac,
+    3px 3px 0 #4ade80,
+    4px 4px 0 #15803d,
+    5px 6px 0 #14532d,
+    7px 9px 10px rgba(0, 0, 0, 0.25);
 }
 
-.brand-highlight {
-  color: #26934b;
+.brand-now {
+  margin-left: 3px;
+
+  background: linear-gradient(
+    135deg,
+    #84cc16,
+    #16a34a,
+    #065f46,
+    #22c55e,
+    #a3e635
+  );
+
+  background-size: 300% 300%;
+  background-clip: text;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+
+  filter: drop-shadow(3px 4px 2px rgba(21, 128, 61, 0.4));
+  animation: greenShine 4s ease infinite;
+}
+
+/* Tractor dust */
+.header-brand .brand-icon::after {
+  content: "";
+  position: absolute;
+
+  width: 65px;
+  height: 35px;
+  right: -28px;
+  bottom: 2px;
+
+  pointer-events: none;
+  z-index: -1;
+
+  background:
+    radial-gradient(ellipse, rgba(150, 105, 55, .65) 0%, transparent 70%),
+    radial-gradient(circle at 25% 60%, rgba(190, 145, 85, .7) 0%, transparent 35%),
+    radial-gradient(circle at 70% 30%, rgba(160, 115, 65, .55) 0%, transparent 40%);
+
+  filter: blur(4px);
+  opacity: 0;
+  animation: tractorDust 2.2s ease-in-out infinite;
+}
+
+/* Flying soil */
+.header-brand .brand-icon::before {
+  content: "";
+  position: absolute;
+
+  width: 45px;
+  height: 24px;
+  right: -20px;
+  bottom: 0;
+
+  pointer-events: none;
+  z-index: -1;
+
+  background:
+    radial-gradient(circle at 15% 75%, #8b5e34 0 2px, transparent 3px),
+    radial-gradient(circle at 45% 35%, #a87943 0 2px, transparent 3px),
+    radial-gradient(circle at 75% 65%, #c49a61 0 2px, transparent 3px),
+    radial-gradient(circle at 90% 15%, #8b5e34 0 1.5px, transparent 3px);
+
+  opacity: 0;
+  animation: tractorSoil 2.2s ease-out infinite;
+}
+
+/* =========================================
+   LOGO ANIMATIONS
+========================================= */
+
+@keyframes tractorFastDrive {
+  0% {
+    transform: translateX(85px) translateY(0) scale(1);
+  }
+
+  8% {
+    transform: translateX(65px) translateY(-2px) scale(1.03);
+  }
+
+  35% {
+    transform: translateX(-20px) translateY(1px) scale(1);
+  }
+
+  55% {
+    transform: translateX(-75px) translateY(-2px) scale(1.02);
+  }
+
+  65% {
+    transform: translateX(-85px) translateY(0) scale(1);
+    opacity: 1;
+  }
+
+  66%, 100% {
+    transform: translateX(85px) translateY(0) scale(1);
+    opacity: 0;
+  }
+}
+
+@keyframes tractorDust {
+  0%, 8% {
+    opacity: 0;
+    transform: scale(.3) translateX(-10px);
+  }
+
+  25% {
+    opacity: .9;
+    transform: scale(1) translateX(8px);
+  }
+
+  55% {
+    opacity: .65;
+    transform: scale(1.5) translateX(22px);
+  }
+
+  70%, 100% {
+    opacity: 0;
+    transform: scale(1.9) translateX(35px);
+  }
+}
+
+@keyframes tractorSoil {
+  0%, 10% {
+    opacity: 0;
+    transform: translate(0, 0) scale(.4);
+  }
+
+  25% {
+    opacity: 1;
+    transform: translate(12px, -8px) scale(1);
+  }
+
+  50% {
+    opacity: .8;
+    transform: translate(30px, -19px) scale(.8);
+  }
+
+  70%, 100% {
+    opacity: 0;
+    transform: translate(48px, -28px) scale(.3);
+  }
+}
+
+@keyframes greenShine {
+  0%, 100% {
+    background-position: 0% 50%;
+  }
+
+  50% {
+    background-position: 100% 50%;
+  }
 }
 
 /* =========================================
@@ -96,21 +260,21 @@
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 7px;
+  gap: 5px;
+  min-width: 0;
 }
 
 .header-nav-link {
   position: relative;
 
-  padding: 11px 13px;
+  padding: 10px 11px;
 
   color: #4b5c50;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
 
   text-decoration: none;
   white-space: nowrap;
-
   border-radius: 8px;
 
   transition: background 0.2s ease, color 0.2s ease;
@@ -127,29 +291,97 @@
 }
 
 /* =========================================
+   COMPACT BUSINESS RADIO SELECTOR
+========================================= */
+
+.header-business-selector {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+
+  padding: 0 9px;
+  margin-right: 5px;
+
+  border-right: 1px solid #e4eae5;
+  flex-shrink: 0;
+}
+
+.header-business-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+
+  padding: 5px 6px;
+
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 600;
+
+  white-space: nowrap;
+  cursor: pointer;
+  border-radius: 6px;
+
+  transition: background 0.2s ease, color 0.2s ease;
+}
+
+.header-business-option:hover {
+  background: #f0f8f1;
+  color: #15803d;
+}
+
+.header-business-option.active {
+  color: #15803d;
+  background: #eaf6ec;
+}
+
+.header-business-option input {
+  width: 12px;
+  height: 12px;
+  margin: 0;
+
+  accent-color: #16a34a;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.business-radio-icon {
+  font-size: 13px;
+  line-height: 1;
+}
+
+.business-radio-label {
+  line-height: 1.2;
+}
+
+.header-business-option:focus-within {
+  outline: 2px solid rgba(22, 163, 74, 0.3);
+  outline-offset: 2px;
+}
+
+/* =========================================
    ACCOUNT / PROFILE
 ========================================= */
 
 .header-account {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 
-  margin-left: 12px;
-  padding-left: 14px;
+  margin-left: 8px;
+  padding-left: 10px;
 
   border-left: 1px solid #e4eae5;
+  flex-shrink: 0;
 }
-
-/* Clickable profile button */
 
 .header-profile-button {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
 
-  padding: 6px 12px;
+  padding: 6px 8px;
 
   border: 1px solid transparent;
   border-radius: 12px;
@@ -165,12 +397,10 @@
   border-color: #d4ead8;
 }
 
-/* Profile image */
-
 .account-avatar {
-  width: 46px;
-  height: 46px;
-  min-width: 46px;
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
 
   display: flex;
   align-items: center;
@@ -180,14 +410,10 @@
   overflow: hidden;
 }
 
-/* Actual profile image */
-
 .account-avatar-image {
   object-fit: cover;
   border: 2px solid #26934b;
 }
-
-/* Initial fallback */
 
 .account-avatar-fallback {
   background: #e4f4e7;
@@ -195,27 +421,23 @@
 
   border: 2px solid #26934b;
 
-  font-size: 19px;
+  font-size: 18px;
   font-weight: 800;
 }
-
-/* User name */
 
 .header-profile-button .account-name {
   display: block;
 
-  max-width: 140px;
+  max-width: 115px;
 
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 
   color: #294a32;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 700;
 }
-
-/* Profile arrow */
 
 .profile-arrow {
   color: #26934b;
@@ -230,11 +452,11 @@
 }
 
 /* =========================================
-   LOGOUT BUTTON
+   LOGOUT
 ========================================= */
 
 .header-logout {
-  padding: 10px 14px;
+  padding: 9px 12px;
 
   border: 1px solid #e5bcbc;
   border-radius: 8px;
@@ -242,7 +464,7 @@
   background: #fff;
   color: #c34444;
 
-  font-size: 13px;
+  font-size: 12px;
   font-weight: 700;
 
   cursor: pointer;
@@ -293,7 +515,7 @@
 .mobile-menu-button {
   display: none;
 
-  width: 44px;
+  width: 42px;
   height: 42px;
 
   padding: 9px;
@@ -303,6 +525,7 @@
 
   background: #fff;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .mobile-menu-button span {
@@ -319,22 +542,18 @@
    TABLET
 ========================================= */
 
-@media (max-width: 1100px) {
-
+@media (max-width: 1200px) {
   .header-container {
-    padding: 0 20px;
-    gap: 12px;
+    padding: 0 18px;
+    gap: 10px;
   }
 
-  .header-brand {
-    font-size: 27px;
-    gap: 8px;
+  .header-brand .brand-text {
+    font-size: 38px;
   }
 
-  .app-header .header-brand .brand-icon {
-    width: 56px;
-    height: 56px;
-    font-size: 48px !important;
+  .header-brand .brand-icon {
+    font-size: 34px;
   }
 
   .header-nav {
@@ -342,12 +561,27 @@
   }
 
   .header-nav-link {
-    padding: 9px 8px;
-    font-size: 13px;
+    padding: 9px 7px;
+    font-size: 12px;
+  }
+
+  .header-business-selector {
+    gap: 3px;
+    padding: 0 5px;
+  }
+
+  .header-business-option {
+    gap: 3px;
+    padding: 5px 3px;
+    font-size: 10px;
+  }
+
+  .business-radio-icon {
+    font-size: 12px;
   }
 
   .header-profile-button .account-name {
-    max-width: 100px;
+    max-width: 85px;
   }
 }
 
@@ -356,26 +590,27 @@
 ========================================= */
 
 @media (max-width: 768px) {
+  .app-header,
+  .header-container {
+    min-height: 75px;
+  }
 
   .header-container {
-    min-height: 70px;
     padding: 0 15px;
+    gap: 10px;
   }
 
-  .header-brand {
-    font-size: 27px;
-    gap: 8px;
+  .header-brand .brand-text {
+    font-size: 34px;
+    letter-spacing: -1px;
   }
 
-  .app-header .header-brand .brand-icon {
-    width: 56px;
-    height: 56px;
-    font-size: 48px !important;
+  .header-brand .brand-icon {
+    font-size: 42px;
   }
 
   .mobile-menu-button {
     display: block;
-    flex-shrink: 0;
   }
 
   .header-nav {
@@ -386,7 +621,7 @@
     left: 0;
     right: 0;
 
-    padding: 14px 18px 18px;
+    padding: 12px 16px 16px;
 
     background: #fff;
 
@@ -402,14 +637,40 @@
     display: flex;
   }
 
+  /* Business selector inside mobile menu */
+  .header-business-selector {
+    order: -1;
+
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 7px;
+
+    padding: 8px 0 12px;
+    margin: 0 0 5px;
+
+    border-right: none;
+    border-bottom: 1px solid #e4eae5;
+  }
+
+  .header-business-option {
+    padding: 7px 9px;
+    font-size: 11px;
+    border: 1px solid #e5eee6;
+    border-radius: 7px;
+  }
+
+  .header-business-option.active {
+    border-color: #a7dfb4;
+  }
+
   .header-nav-link {
     display: block;
     padding: 12px 14px;
     font-size: 14px;
   }
 
-  /* Mobile account section */
-
+  /* Account section */
   .header-account {
     display: flex;
     align-items: center;
@@ -445,7 +706,6 @@
   }
 
   /* Guest links */
-
   .guest-nav {
     display: flex;
     flex-direction: column;
@@ -462,52 +722,109 @@
 ========================================= */
 
 @media (max-width: 380px) {
-
-  .header-brand {
-    font-size: 23px;
-    gap: 5px;
-  }
-
-  .app-header .header-brand .brand-icon {
-    width: 48px;
-    height: 48px;
-    font-size: 42px !important;
-  }
-
   .header-container {
     padding: 0 10px;
   }
+
+  .header-brand .brand-text {
+    font-size: 26px;
+  }
+
+  .header-brand .brand-icon {
+    font-size: 36px;
+  }
+
+  .header-business-selector {
+    gap: 4px;
+  }
+
+  .header-business-option {
+    padding: 6px;
+    font-size: 10px;
+  }
 }
 
-/* ===== TRACTORNOW LARGE 3D LOGO ===== */
+/* =========================================
+   ACCESSIBILITY
+========================================= */
+
+@media (prefers-reduced-motion: reduce) {
+  .header-brand .brand-icon,
+  .header-brand .brand-icon::before,
+  .header-brand .brand-icon::after,
+  .header-brand .brand-now {
+    animation: none !important;
+  }
+}
+
+
+
+/* =========================================
+   MAIN HEADER
+========================================= */
+
+.app-header {
+  position: sticky;
+  top: 0;
+  left: 0;
+  width: 100%;
+  min-height: 112px;
+  z-index: 1100;
+
+  background: rgba(255, 255, 255, 0.97);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+
+  border-bottom: 1px solid #e8eee8;
+  box-shadow: 0 3px 15px rgba(20, 60, 30, 0.06);
+}
+
+.header-container {
+  width: 100%;
+  max-width: 1600px;
+  min-height: 112px;
+  margin: auto;
+  padding: 5px 3%;
+
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+/* =========================================
+   LARGE TRACTORNOW LOGO
+========================================= */
 
 .header-brand {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  text-decoration: none;
   flex-shrink: 0;
+  overflow: visible;
+  text-decoration: none;
   perspective: 900px;
 }
 
-.brand-icon {
-  font-size: 66px !important;
+.header-brand .brand-icon {
+  display: inline-block;
+  position: relative;
+  font-size: 68px !important;
   line-height: 1;
-  filter: drop-shadow(0 7px 5px rgba(0, 0, 0, 0.25));
-  animation: tractorFloat 3s ease-in-out infinite;
+  flex-shrink: 0;
+
+  filter: drop-shadow(0 7px 5px rgba(0,0,0,.25));
+  animation: tractorFastDrive 2.2s cubic-bezier(.4,0,.6,1) infinite;
 }
 
-/* Large wordmark */
-.brand-text {
+.header-brand .brand-text {
   display: inline-flex;
   align-items: center;
-  font-size: 52px;
+  font-size: 58px;
   font-weight: 1000;
-  line-height: 1;
+  line-height: 1.1;
   letter-spacing: -2px;
   white-space: nowrap;
-  transform-style: preserve-3d;
-  animation: logoFloat 4s ease-in-out infinite;
 }
 
 .brand-tractor {
@@ -518,7 +835,7 @@
     3px 3px 0 #4ade80,
     4px 4px 0 #15803d,
     5px 6px 0 #14532d,
-    7px 9px 10px rgba(0, 0, 0, 0.25);
+    7px 9px 10px rgba(0,0,0,.25);
 }
 
 .brand-now {
@@ -535,349 +852,389 @@
   background-clip: text;
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
-
-  filter: drop-shadow(3px 4px 2px rgba(21, 128, 61, 0.4));
+  filter: drop-shadow(3px 4px 2px rgba(21,128,61,.4));
   animation: greenShine 4s ease infinite;
 }
 
-/* Floating tractor */
-@keyframes tractorFloat {
-  0%, 100% {
-    transform: translateY(0) rotate(-2deg);
-  }
-  50% {
-    transform: translateY(-7px) rotate(2deg);
-  }
+/* =========================================
+   RIGHT SIDE LAYOUT
+========================================= */
+
+.header-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 1;
+  min-width: 0;
 }
 
-/* 3D wordmark floating */
-@keyframes logoFloat {
-  0%, 100% {
-    transform: translateY(0) rotateX(0deg);
-  }
-  50% {
-    transform: translateY(-4px) rotateX(5deg);
-  }
+.header-nav {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 5px;
+  min-width: 0;
 }
 
-/* Moving metallic green shine */
-@keyframes greenShine {
-  0%, 100% {
-    background-position: 0% 50%;
-  }
-  50% {
-    background-position: 100% 50%;
-  }
+/* =========================================
+   NAVIGATION LINKS
+========================================= */
+
+.header-nav-link {
+  padding: 10px 11px;
+  color: #4b5c50;
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  border-radius: 8px;
+  transition: all .2s ease;
 }
 
-/* Tablet */
-@media (max-width: 1100px) {
-  .brand-text {
-    font-size: 42px;
+.header-nav-link:hover,
+.header-nav-link.active {
+  color: #218342;
+  background: #eaf6ec;
+}
+
+/* =========================================
+   PROFILE
+========================================= */
+
+.header-account {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: 8px;
+  padding-left: 10px;
+  border-left: 1px solid #e4eae5;
+}
+
+.header-profile-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+  transition: all .25s ease;
+}
+
+.header-profile-button:hover {
+  background: #edf7ef;
+  border-color: #d4ead8;
+}
+
+.account-avatar {
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.account-avatar-image {
+  object-fit: cover;
+  border: 2px solid #26934b;
+}
+
+.account-avatar-fallback {
+  background: #e4f4e7;
+  color: #218342;
+  border: 2px solid #26934b;
+  font-size: 18px;
+  font-weight: 800;
+}
+
+.account-name {
+  max-width: 115px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #294a32;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.profile-arrow {
+  color: #26934b;
+  font-size: 23px;
+}
+
+.header-logout {
+  padding: 9px 12px;
+  border: 1px solid #e5bcbc;
+  border-radius: 8px;
+  background: #fff;
+  color: #c34444;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.header-logout:hover {
+  color: #fff;
+  background: #c34444;
+}
+
+/* =========================================
+   BUSINESS RADIO - BELOW PROFILE
+========================================= */
+
+.header-business-selector {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+
+  width: 100%;
+  padding: 5px 0 0;
+  margin-left: auto;
+}
+
+.header-business-option {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+
+  padding: 5px 7px;
+  border-radius: 7px;
+
+  color: #64748b;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: all .2s ease;
+}
+
+.header-business-option:hover {
+  color: #15803d;
+  background: #f0f8f1;
+}
+
+.header-business-option.active {
+  color: #15803d;
+  background: #eaf6ec;
+}
+
+.header-business-option input {
+  width: 12px;
+  height: 12px;
+  margin: 0;
+  accent-color: #16a34a;
+  cursor: pointer;
+}
+
+.header-business-option:focus-within {
+  outline: 2px solid rgba(22,163,74,.3);
+}
+
+/* Stack profile and business selector vertically */
+.header-nav > .header-business-selector {
+  flex-basis: 100%;
+}
+
+/* =========================================
+   GUEST NAVIGATION
+========================================= */
+
+.guest-nav {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.header-register {
+  padding: 11px 18px;
+  color: #fff;
+  background: #26934b;
+  border-radius: 8px;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.header-register:hover {
+  background: #19783a;
+}
+
+/* =========================================
+   MOBILE MENU BUTTON
+========================================= */
+
+.mobile-menu-button {
+  display: none;
+  width: 42px;
+  height: 42px;
+  padding: 9px;
+  border: 1px solid #e2e9e3;
+  border-radius: 8px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.mobile-menu-button span {
+  display: block;
+  height: 2px;
+  margin: 5px 0;
+  background: #245b35;
+  border-radius: 3px;
+}
+
+/* =========================================
+   TABLET
+========================================= */
+
+@media (max-width: 1200px) {
+  .header-container {
+    padding: 5px 18px;
+    gap: 12px;
   }
 
-  .brand-icon {
+  .header-brand .brand-text {
+    font-size: 45px;
+  }
+
+  .header-brand .brand-icon {
     font-size: 55px !important;
   }
-}
 
-/* Mobile */
-@media (max-width: 768px) {
-  .brand-text {
-    font-size: 32px;
-    letter-spacing: -1px;
+  .header-nav-link {
+    padding: 8px 7px;
+    font-size: 12px;
   }
 
-  .brand-icon {
+  .header-business-selector {
+    gap: 3px;
+  }
+
+  .header-business-option {
+    font-size: 10px;
+    padding: 4px;
+  }
+}
+
+/* =========================================
+   MOBILE
+========================================= */
+
+@media (max-width: 768px) {
+  .app-header,
+  .header-container {
+    min-height: 76px;
+  }
+
+  .header-container {
+    padding: 5px 14px;
+  }
+
+  .header-brand .brand-text {
+    font-size: 36px;
+  }
+
+  .header-brand .brand-icon {
     font-size: 43px !important;
   }
 
-  .header-brand {
+  .header-right {
+    flex: 0;
+  }
+
+  .mobile-menu-button {
+    display: block;
+  }
+
+  .header-nav {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+
+    padding: 14px 16px;
+    background: #fff;
+    border-bottom: 1px solid #e8eee8;
+    box-shadow: 0 8px 15px rgba(20,60,30,.08);
+
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+  }
+
+  .header-nav.open {
+    display: flex;
+  }
+
+  .header-nav-link {
+    display: block;
+    padding: 12px 14px;
+    font-size: 14px;
+  }
+
+  .header-account {
+    margin: 8px 0 0;
+    padding: 10px 0;
+    border-left: none;
+    border-top: 1px solid #e4eae5;
+  }
+
+  .header-business-selector {
+    order: 2;
+    justify-content: flex-start;
+    flex-wrap: wrap;
     gap: 6px;
+    margin: 0;
+    padding: 10px 0;
+    border-top: 1px solid #e4eae5;
+  }
+
+  .header-business-option {
+    padding: 7px 9px;
+    border: 1px solid #e5eee6;
+    font-size: 11px;
+  }
+
+  .guest-nav {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .header-register {
+    text-align: center;
   }
 }
 
 @media (max-width: 380px) {
-  .brand-text {
-    font-size: 26px;
+  .header-brand .brand-text {
+    font-size: 29px;
   }
 
-  .brand-icon {
+  .header-brand .brand-icon {
     font-size: 36px !important;
   }
-}
 
-/* Accessibility */
-@media (prefers-reduced-motion: reduce) {
-  .brand-icon,
-  .brand-text,
-  .brand-now {
-    animation: none;
-  }
-}
-/* ===== FORCE LARGE TRACTORNOW LOGO ===== */
-
-.header-brand {
-  display: inline-flex !important;
-  align-items: center !important;
-  gap: 8px !important;
-  flex-shrink: 0 !important;
-  overflow: visible !important;
-}
-
-.header-brand .brand-icon {
-  font-size: 36px !important;
-  line-height: 1 !important;
-  flex-shrink: 0 !important;
-}
-
-.header-brand .brand-text {
-  display: inline-flex !important;
-  align-items: center !important;
-  white-space: nowrap !important;
-  font-size: 48px !important;
-  font-weight: 1000 !important;
-  line-height: 1.1 !important;
-  letter-spacing: -2px !important;
-  flex-shrink: 0 !important;
-  transform: none;
-}
-
-.header-brand .brand-tractor {
-  font-size: inherit !important;
-  font-weight: 1000 !important;
-}
-
-.header-brand .brand-now {
-  font-size: inherit !important;
-  font-weight: 1000 !important;
-  margin-left: 3px !important;
-}
-
-/* Give header enough vertical space */
-.app-header {
-  min-height: 100px !important;
-}
-
-.header-container {
-  min-height: 100px !important;
-  overflow: visible !important;
-}
-
-/* Tablet */
-@media (max-width: 1100px) {
-  .header-brand .brand-text {
-    font-size: 52px !important;
-  }
-
-  .header-brand .brand-icon {
-    font-size: 60px !important;
-  }
-}
-
-/* Mobile */
-@media (max-width: 768px) {
-  .app-header,
   .header-container {
-    min-height: 75px !important;
-  }
-
-  .header-brand .brand-text {
-    font-size: 34px !important;
-  }
-
-  .header-brand .brand-icon {
-    font-size: 42px !important;
+    padding: 5px 10px;
   }
 }
 
-/* =================================
-   TRACTOR RIGHT-TO-LEFT MOVEMENT
-================================= */
+/* =========================================
+   ACCESSIBILITY
+========================================= */
 
-.header-brand {
-  overflow: visible !important;
-}
-
-.header-brand .brand-icon {
-  display: inline-block;
-  position: relative;
-  animation: tractorDrive 4s ease-in-out infinite;
-  transform-origin: center;
-  will-change: transform;
-}
-
-@keyframes tractorDrive {
-  0% {
-    transform: translateX(35px) rotateY(0deg);
-  }
-
-  10% {
-    transform: translateX(25px) rotateY(0deg);
-  }
-
-  45% {
-    transform: translateX(-25px) rotateY(0deg);
-  }
-
-  50% {
-    transform: translateX(-30px) rotateY(0deg);
-  }
-
-  55% {
-    transform: translateX(-25px) rotateY(180deg);
-  }
-
-  90% {
-    transform: translateX(25px) rotateY(180deg);
-  }
-
-  100% {
-    transform: translateX(35px) rotateY(360deg);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .header-brand .brand-icon {
-    animation: none !important;
-  }
-}
-/* ==========================================
-   TRACTOR FAST DRIVE + DUST + SOIL EFFECT
-========================================== */
-
-.header-brand .brand-icon {
-  display: inline-block;
-  position: relative;
-  flex-shrink: 0;
-  transform-origin: center;
-  animation: tractorFastDrive 2.2s cubic-bezier(.4, 0, .6, 1) infinite;
-  will-change: transform;
-  z-index: 2;
-}
-
-/* Dust cloud behind the moving tractor */
-.header-brand .brand-icon::after {
-  content: "";
-  position: absolute;
-  width: 65px;
-  height: 35px;
-  right: -28px;
-  bottom: 2px;
-  pointer-events: none;
-  z-index: -1;
-
-  background:
-    radial-gradient(ellipse, rgba(150, 105, 55, .65) 0%, transparent 70%),
-    radial-gradient(circle at 25% 60%, rgba(190, 145, 85, .7) 0%, transparent 35%),
-    radial-gradient(circle at 70% 30%, rgba(160, 115, 65, .55) 0%, transparent 40%);
-
-  filter: blur(4px);
-  opacity: 0;
-  animation: tractorDust 2.2s ease-in-out infinite;
-}
-
-/* Flying soil particles */
-.header-brand .brand-icon::before {
-  content: "";
-  position: absolute;
-  width: 45px;
-  height: 24px;
-  right: -20px;
-  bottom: 0;
-  pointer-events: none;
-  z-index: -1;
-
-  background:
-    radial-gradient(circle at 15% 75%, #8b5e34 0 2px, transparent 3px),
-    radial-gradient(circle at 45% 35%, #a87943 0 2px, transparent 3px),
-    radial-gradient(circle at 75% 65%, #c49a61 0 2px, transparent 3px),
-    radial-gradient(circle at 90% 15%, #8b5e34 0 1.5px, transparent 3px);
-
-  opacity: 0;
-  animation: tractorSoil 2.2s ease-out infinite;
-}
-
-/* Fast drive from right to left */
-@keyframes tractorFastDrive {
-  0% {
-    transform: translateX(85px) translateY(0) scale(1);
-  }
-
-  8% {
-    transform: translateX(65px) translateY(-2px) scale(1.03);
-  }
-
-  35% {
-    transform: translateX(-20px) translateY(1px) scale(1);
-  }
-
-  55% {
-    transform: translateX(-75px) translateY(-2px) scale(1.02);
-  }
-
-  65% {
-    transform: translateX(-85px) translateY(0) scale(1);
-    opacity: 1;
-  }
-
-  66%, 100% {
-    transform: translateX(85px) translateY(0) scale(1);
-    opacity: 0;
-  }
-}
-
-/* Expanding dust */
-@keyframes tractorDust {
-  0%, 8% {
-    opacity: 0;
-    transform: scale(.3) translateX(-10px);
-  }
-
-  25% {
-    opacity: .9;
-    transform: scale(1) translateX(8px);
-  }
-
-  55% {
-    opacity: .65;
-    transform: scale(1.5) translateX(22px);
-  }
-
-  70%, 100% {
-    opacity: 0;
-    transform: scale(1.9) translateX(35px);
-  }
-}
-
-/* Soil particles flying backwards */
-@keyframes tractorSoil {
-  0%, 10% {
-    opacity: 0;
-    transform: translate(0, 0) scale(.4);
-  }
-
-  25% {
-    opacity: 1;
-    transform: translate(12px, -8px) scale(1);
-  }
-
-  50% {
-    opacity: .8;
-    transform: translate(30px, -19px) scale(.8);
-  }
-
-  70%, 100% {
-    opacity: 0;
-    transform: translate(48px, -28px) scale(.3);
-  }
-}
-
-/* Accessibility */
 @media (prefers-reduced-motion: reduce) {
   .header-brand .brand-icon,
   .header-brand .brand-icon::before,
-  .header-brand .brand-icon::after {
+  .header-brand .brand-icon::after,
+  .header-brand .brand-now {
     animation: none !important;
   }
 }
