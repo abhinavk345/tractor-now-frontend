@@ -1,13 +1,8 @@
-
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 
 import { useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
+import { getPaymentByBooking } from "../../services/paymentService";
 
 import {
   getOwnerBookings,
@@ -100,26 +95,69 @@ const OwnerBookings = () => {
       setError("");
 
       try {
-        const data = await getOwnerBookings();  
-        setBookings(Array.isArray(data) ? data : []);
+        const data = await getOwnerBookings();
+
+        const bookingList = Array.isArray(data) ? data : [];
+
+        const bookingsWithPayment = await Promise.all(
+          bookingList.map(async (booking) => {
+            try {
+              const payment = await getPaymentByBooking(booking.id);
+
+              return {
+                ...booking,
+                paymentStatus: payment.status,
+                paymentMethod: payment.paymentMethod,
+                paymentAmount: payment.amount,
+                paymentTransactionId: payment.transactionId,
+              };
+            } catch (error) {
+              if (error.response?.status !== 404) {
+                console.error(
+                  `Payment status unavailable for booking ${booking.id}:`,
+                  error,
+                );
+              }
+
+              return {
+                ...booking,
+                paymentStatus: "NOT_CREATED",
+                paymentMethod: null,
+                paymentAmount: null,
+                paymentTransactionId: null,
+              };
+            }
+          }),
+        );
+
+        setBookings(bookingsWithPayment);
       } catch (err) {
         console.error("Owner bookings error:", err);
 
         setError(
           err.response?.data?.message ||
-          err.message ||
-          "Unable to load bookings."
+            err.message ||
+            "Unable to load bookings.",
         );
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [ownerId]
+    [ownerId],
   );
 
   useEffect(() => {
     loadBookings(true);
+  }, [loadBookings]);
+
+  // Refresh booking and payment statuses every 8 seconds.
+  useEffect(() => {
+    const intervalId = window.setInterval(() => {
+      loadBookings(false);
+    }, 8000);
+
+    return () => window.clearInterval(intervalId);
   }, [loadBookings]);
 
   // Filter bookings
@@ -127,8 +165,7 @@ const OwnerBookings = () => {
     if (activeFilter === "ALL") return bookings;
 
     return bookings.filter(
-      (booking) =>
-        String(booking.status || "").toUpperCase() === activeFilter
+      (booking) => String(booking.status || "").toUpperCase() === activeFilter,
     );
   }, [bookings, activeFilter]);
 
@@ -140,8 +177,7 @@ const OwnerBookings = () => {
 
     FILTERS.slice(1).forEach((status) => {
       result[status] = bookings.filter(
-        (booking) =>
-          String(booking.status || "").toUpperCase() === status
+        (booking) => String(booking.status || "").toUpperCase() === status,
       ).length;
     });
 
@@ -154,7 +190,7 @@ const OwnerBookings = () => {
     action,
     actionFunction,
     title,
-    confirmText
+    confirmText,
   ) => {
     const result = await Swal.fire({
       title,
@@ -163,8 +199,7 @@ const OwnerBookings = () => {
       showCancelButton: true,
       confirmButtonText: confirmText,
       cancelButtonText: "Go back",
-      confirmButtonColor:
-        action === "reject" ? "#dc3545" : "#198754",
+      confirmButtonColor: action === "reject" ? "#dc3545" : "#198754",
     });
 
     if (!result.isConfirmed) return;
@@ -205,7 +240,7 @@ const OwnerBookings = () => {
       "confirm",
       confirmOwnerBooking,
       "Accept this booking?",
-      "Accept booking"
+      "Accept booking",
     );
 
   const handleReject = (booking) =>
@@ -214,7 +249,7 @@ const OwnerBookings = () => {
       "reject",
       rejectOwnerBooking,
       "Reject this booking?",
-      "Reject booking"
+      "Reject booking",
     );
 
   const handleStart = (booking) =>
@@ -223,7 +258,7 @@ const OwnerBookings = () => {
       "start",
       startOwnerBooking,
       "Start this booking?",
-      "Start service"
+      "Start service",
     );
 
   const handleComplete = (booking) =>
@@ -232,7 +267,7 @@ const OwnerBookings = () => {
       "complete",
       completeOwnerBooking,
       "Complete this booking?",
-      "Complete booking"
+      "Complete booking",
     );
 
   const renderActions = (booking) => {
@@ -240,11 +275,7 @@ const OwnerBookings = () => {
     const busy = actionId === booking.id;
 
     if (busy) {
-      return (
-        <span className="owner-booking-processing">
-          Updating...
-        </span>
-      );
+      return <span className="owner-booking-processing">Updating...</span>;
     }
 
     if (status === "PENDING") {
@@ -298,28 +329,19 @@ const OwnerBookings = () => {
       );
     }
 
-    return (
-      <span className="owner-booking-no-action">
-        No action available
-      </span>
-    );
+    return <span className="owner-booking-no-action">No action available</span>;
   };
 
   return (
     <main className="owner-bookings-page">
-
       {/* Header */}
       <header className="owner-bookings-header">
         <div>
-          <p className="owner-bookings-eyebrow">
-            TRACTORNOW OWNER PANEL
-          </p>
+          <p className="owner-bookings-eyebrow">TRACTORNOW OWNER PANEL</p>
 
           <h1>Booking Management</h1>
 
-          <p>
-            Manage equipment booking requests from farmers.
-          </p>
+          <p>Manage equipment booking requests from farmers.</p>
         </div>
 
         <div className="owner-bookings-header-actions">
@@ -344,7 +366,6 @@ const OwnerBookings = () => {
 
       {/* Summary Cards */}
       <section className="owner-booking-stats">
-
         <div className="owner-booking-stat total">
           <span>📋</span>
           <div>
@@ -392,7 +413,6 @@ const OwnerBookings = () => {
             <strong>{counts.CANCELLED}</strong>
           </div>
         </div>
-
       </section>
 
       {/* Filters */}
@@ -404,9 +424,7 @@ const OwnerBookings = () => {
             <button
               key={filter}
               type="button"
-              className={
-                activeFilter === filter ? "active" : ""
-              }
+              className={activeFilter === filter ? "active" : ""}
               onClick={() => setActiveFilter(filter)}
             >
               {filter === "ALL" ? "All" : statusLabel(filter)}
@@ -430,9 +448,7 @@ const OwnerBookings = () => {
           <h3>Unable to load bookings</h3>
           <p>{error}</p>
 
-          <button onClick={() => loadBookings(true)}>
-            Try Again
-          </button>
+          <button onClick={() => loadBookings(true)}>Try Again</button>
         </div>
       )}
 
@@ -447,38 +463,25 @@ const OwnerBookings = () => {
               : `No ${statusLabel(activeFilter).toLowerCase()} bookings`}
           </h2>
 
-          <p>
-            New equipment booking requests will appear here.
-          </p>
+          <p>New equipment booking requests will appear here.</p>
         </div>
       )}
 
       {/* Booking Cards */}
       {!loading && !error && filteredBookings.length > 0 && (
         <section className="owner-booking-list">
-
           {filteredBookings.map((booking) => {
-            const status = String(
-              booking.status || "PENDING"
-            ).toUpperCase();
+            const status = String(booking.status || "PENDING").toUpperCase();
 
             return (
-              <article
-                className="owner-booking-card"
-                key={booking.id}
-              >
-
+              <article className="owner-booking-card" key={booking.id}>
                 <div className="owner-booking-card-header">
-
                   <div className="owner-booking-equipment">
-                    <div className="owner-booking-equipment-icon">
-                      🚜
-                    </div>
+                    <div className="owner-booking-equipment-icon">🚜</div>
 
                     <div>
                       <h3>
-                        {booking.equipmentName ||
-                          "Agricultural Equipment"}
+                        {booking.equipmentName || "Agricultural Equipment"}
                       </h3>
 
                       <p>
@@ -494,30 +497,22 @@ const OwnerBookings = () => {
                   >
                     {statusLabel(status)}
                   </span>
-
                 </div>
 
                 <div className="owner-booking-details">
-
                   <div>
                     <span>Farmer</span>
-                    <strong>
-                      {booking.farmerName || "Not provided"}
-                    </strong>
+                    <strong>{booking.farmerName || "Not provided"}</strong>
                   </div>
 
                   <div>
                     <span>Booking starts</span>
-                    <strong>
-                      {formatDate(booking.fromDateTime)}
-                    </strong>
+                    <strong>{formatDate(booking.fromDateTime)}</strong>
                   </div>
 
                   <div>
                     <span>Booking ends</span>
-                    <strong>
-                      {formatDate(booking.toDateTime)}
-                    </strong>
+                    <strong>{formatDate(booking.toDateTime)}</strong>
                   </div>
 
                   <div>
@@ -531,18 +526,13 @@ const OwnerBookings = () => {
 
                   <div>
                     <span>Field location</span>
-                    <strong>
-                      {booking.fieldLocation || "Not provided"}
-                    </strong>
+                    <strong>{booking.fieldLocation || "Not provided"}</strong>
                   </div>
 
                   <div>
                     <span>Operator required</span>
-                    <strong>
-                      {booking.operatorRequired ? "Yes" : "No"}
-                    </strong>
+                    <strong>{booking.operatorRequired ? "Yes" : "No"}</strong>
                   </div>
-
                 </div>
 
                 {booking.reason && (
@@ -551,28 +541,63 @@ const OwnerBookings = () => {
                   </div>
                 )}
 
-                <div className="owner-booking-card-footer">
+                {/* Payment status */}
+                <div className="booking-payment-info">
+                  <div className="booking-payment-heading">
+                    <span>Payment</span>
+                    <strong
+                      className={`booking-payment-status ${String(
+                        booking.paymentStatus || "NOT_CREATED",
+                      ).toLowerCase()}`}
+                    >
+                      {booking.paymentStatus === "SUCCESS"
+                        ? "Paid"
+                        : booking.paymentStatus === "PENDING"
+                          ? "Pending"
+                          : booking.paymentStatus === "FAILED"
+                            ? "Failed"
+                            : booking.paymentStatus === "REFUNDED"
+                              ? "Refunded"
+                              : "Not created"}
+                    </strong>
+                  </div>
 
+                  <div className="booking-payment-details">
+                    {booking.paymentAmount != null && (
+                      <span>
+                        Amount: <strong>{formatMoney(booking.paymentAmount)}</strong>
+                      </span>
+                    )}
+
+                    {booking.paymentMethod && (
+                      <span>
+                        Method: <strong>{statusLabel(booking.paymentMethod)}</strong>
+                      </span>
+                    )}
+
+                    {booking.paymentTransactionId && (
+                      <span>
+                        Transaction ID: <strong>{booking.paymentTransactionId}</strong>
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="owner-booking-card-footer">
                   <div className="owner-booking-amount">
                     <span>Total booking amount</span>
-                    <strong>
-                      {formatMoney(booking.totalAmount)}
-                    </strong>
+                    <strong>{formatMoney(booking.totalAmount)}</strong>
                   </div>
 
                   <div className="owner-booking-actions">
                     {renderActions(booking)}
                   </div>
-
                 </div>
-
               </article>
             );
           })}
-
         </section>
       )}
-
     </main>
   );
 };

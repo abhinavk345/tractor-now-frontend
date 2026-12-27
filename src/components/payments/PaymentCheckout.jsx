@@ -1,72 +1,59 @@
 
-import React, { useState } from "react";
-import { QRCodeSVG } from "qrcode.react";
+import React, { useEffect, useRef, useState } from "react";
 import api from "../../services/AuthService";
 import "./PaymentCheckout.css";
 
 const PaymentCheckout = ({ bookingId, amount }) => {
-  const [method, setMethod] = useState("UPI");
   const [payment, setPayment] = useState(null);
   const [loading, setLoading] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
 
-  const createPayment = async () => {
-    if (loading) return;
+  const pollingRef = useRef(null);
+
+  const token = localStorage.getItem("token");
+
+  const getPaymentStatus = async () => {
+    if (!bookingId || !token) return;
 
     try {
-      setLoading(true);
+      const response = await api.get(
+        `/payments/mock/booking/${bookingId}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const data = response.data?.data ?? response.data;
+      setPayment(data);
+    } catch (err) {
+      // A payment may not exist before the farmer creates it.
+      if (err.response?.status !== 404) {
+        console.error("Payment status error:", err);
+      }
+    }
+  };
+
+  const createPayment = async () => {
+    if (creating || !bookingId) return;
+
+    if (!token) {
+      setError("Your session has expired. Please log in again.");
+      return;
+    }
+
+    try {
+      setCreating(true);
       setError("");
-      setPayment(null);
-
-      // Validate booking ID
-      if (!bookingId || !Number.isInteger(Number(bookingId))) {
-        setError("Invalid booking ID. Please refresh and try again.");
-        return;
-      }
-
-      // Get access token
-      const token = localStorage.getItem("token");
-
-      if (!token) {
-        setError("Your session has expired. Please login again.");
-        return;
-      }
-
-      // Decode JWT payload for debugging only.
-      // Never log or share the actual token.
-      let tokenPayload = null;
-
-      try {
-        const payload = token.split(".")[1];
-        tokenPayload = JSON.parse(
-          atob(payload.replace(/-/g, "+").replace(/_/g, "/"))
-        );
-      } catch {
-        setError("Invalid login session. Please login again.");
-        return;
-      }
-
-      // Check token expiration
-      if (
-        tokenPayload.exp &&
-        tokenPayload.exp * 1000 <= Date.now()
-      ) {
-        setError("Your session has expired. Please login again.");
-        return;
-      }
-
-      console.log("Creating payment:", {
-        bookingId,
-        paymentMethod: method,
-        userId: tokenPayload.sub,
-        role: tokenPayload.role,
-        tokenType: tokenPayload.tokenType,
-      });
+      setSuccess("");
 
       const response = await api.post(
         `/payments/booking/${bookingId}`,
         {
-          paymentMethod: method,
+          paymentMethod: "UPI",
         },
         {
           headers: {
@@ -75,121 +62,105 @@ const PaymentCheckout = ({ bookingId, amount }) => {
         }
       );
 
-      const responseData = response.data;
-
-      // Supports both wrapped and unwrapped API responses.
-      const paymentData =
-        responseData?.data ??
-        responseData?.payment ??
-        responseData;
-
-      if (!paymentData || !paymentData.paymentMethod) {
-        console.error("Unexpected payment response:", responseData);
-        setError("Payment was created, but the server returned an unexpected response.");
-        return;
-      }
-
-      setPayment(paymentData);
-
-      console.log("Payment created successfully:", {
-        paymentId: paymentData.id,
-        paymentMethod: paymentData.paymentMethod,
-        status: paymentData.status,
-      });
-
+      const data = response.data?.data ?? response.data;
+      setPayment(data);
     } catch (err) {
-      const status = err.response?.status;
-      const serverMessage =
+      setError(
         err.response?.data?.message ||
-        err.response?.data?.error;
+        err.response?.data?.error ||
+        "Unable to create test payment."
+      );
+    } finally {
+      setCreating(false);
+    }
+  };
 
-      console.error("Payment creation error:", {
-        status,
-        message: serverMessage,
-        response: err.response?.data,
-        bookingId,
-        paymentMethod: method,
-      });
+  const simulatePayment = async () => {
+    if (!payment?.id || loading) return;
 
-      if (status === 401) {
-        setError("Your session is invalid or expired. Please login again.");
-      } else if (status === 403) {
-        setError(
-          serverMessage ||
-          "Access denied. Check your account role and booking ownership."
+    const confirmed = window.confirm(
+      "This is a LOCAL TEST SIMULATION. No money will be transferred. " +
+      "Do you want to mark this test payment as successful?"
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setLoading(true);
+      setError("");
+      setSuccess("");
+
+      //const response = await api.post( `/payments/${payment.id}/simulate-success`, {},
+        const response = await api.post( `/payments/mock/${payment.id}/simulate-success`, {},
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      const data = response.data?.data ?? response.data;
+      setPayment(data);
+
+      if (data.status === "SUCCESS") {
+        setSuccess(
+          "Test payment completed. No real payment was made."
         );
-      } else if (status === 404) {
-        setError("Booking or payment endpoint not found.");
-      } else if (status === 400) {
-        setError(serverMessage || "Invalid payment request.");
-      } else if (!err.response) {
-        setError("Unable to connect to the server. Check your connection.");
-      } else {
-        setError(serverMessage || "Unable to create payment. Please try again.");
       }
-
+    } catch (err) {
+      setError(
+        err.response?.data?.message ||
+        err.response?.data?.error ||
+        "Unable to complete test payment."
+      );
     } finally {
       setLoading(false);
     }
   };
 
-  const selectMethod = (selectedMethod) => {
-    if (loading) return;
+  useEffect(() => {
+    getPaymentStatus();
 
-    setMethod(selectedMethod);
-    setPayment(null);
-    setError("");
-  };
+    pollingRef.current = window.setInterval(() => {
+      getPaymentStatus();
+    }, 5000);
+
+    return () => {
+      if (pollingRef.current) {
+        window.clearInterval(pollingRef.current);
+      }
+    };
+    // The booking ID identifies the payment being monitored.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookingId]);
+
+  const isSuccess = payment?.status === "SUCCESS";
 
   return (
     <section className="payment-checkout">
-      <h2>Select Payment Method</h2>
+      <div className="mock-payment-header">
+        <div>
+          <h2>Payment Test</h2>
+          <p>Local development simulation only</p>
+        </div>
 
-      <div className="payment-options">
-        <button
-          type="button"
-          className={method === "UPI" ? "selected" : ""}
-          onClick={() => selectMethod("UPI")}
-          disabled={loading}
-        >
-          <span>📱</span>
-          <strong>UPI QR</strong>
-          <small>Pay using any UPI app</small>
-        </button>
-
-        <button
-          type="button"
-          className={
-            method === "PAY_AT_SERVICE" ? "selected" : ""
-          }
-          onClick={() => selectMethod("PAY_AT_SERVICE")}
-          disabled={loading}
-        >
-          <span>💵</span>
-          <strong>Cash</strong>
-          <small>Pay at service time</small>
-        </button>
-
-        <button
-          type="button"
-          className="payment-disabled"
-          disabled
-          title="Card payment provider is not configured"
-        >
-          <span>💳</span>
-          <strong>Card</strong>
-          <small>Not available yet</small>
-        </button>
+        <span className="mock-test-badge">
+          TEST MODE
+        </span>
       </div>
 
       <div className="payment-amount">
-        Amount to pay:{" "}
+        <span>Booking amount</span>
+
         <strong>
           ₹
-          {Number(amount || 0).toLocaleString("en-IN", {
-            minimumFractionDigits: 2,
-            maximumFractionDigits: 2,
-          })}
+          {Number(amount || payment?.amount || 0).toLocaleString(
+            "en-IN",
+            {
+              minimumFractionDigits: 2,
+              maximumFractionDigits: 2,
+            }
+          )}
         </strong>
       </div>
 
@@ -198,76 +169,91 @@ const PaymentCheckout = ({ bookingId, amount }) => {
           type="button"
           className="payment-create-button"
           onClick={createPayment}
-          disabled={loading || !bookingId}
+          disabled={creating || !bookingId}
         >
-          {loading
-            ? "Please wait..."
-            : method === "UPI"
-              ? "Generate UPI QR"
-              : "Confirm Cash Payment"}
+          {creating ? "Creating..." : "Create Test Payment"}
         </button>
       )}
 
-      {error && (
-        <div className="payment-error" role="alert">
-          {error}
-        </div>
-      )}
-
       {payment && (
-        <div className="payment-result">
-          <h3>
-            {payment.paymentMethod === "UPI"
-              ? "Scan to Pay"
-              : "Cash Payment Selected"}
-          </h3>
+        <div className="mock-payment-details">
+          <div className="mock-payment-row">
+            <span>Payment ID</span>
+            <strong>{payment.id}</strong>
+          </div>
 
-          {payment.paymentMethod === "UPI" && (
-            <>
-              {payment.upiUri ? (
-                <>
-                  <div className="payment-qr">
-                    <QRCodeSVG
-                      value={payment.upiUri}
-                      size={220}
-                      level="H"
-                      includeMargin
-                    />
-                  </div>
+          <div className="mock-payment-row">
+            <span>Booking ID</span>
+            <strong>{payment.bookingId || bookingId}</strong>
+          </div>
 
-                  <p>
-                    Scan this QR using your UPI application.
-                  </p>
+          <div className="mock-payment-row">
+            <span>Method</span>
+            <strong>{payment.paymentMethod}</strong>
+          </div>
 
-                  <a
-                    className="upi-open-link"
-                    href={payment.upiUri}
-                  >
-                    Open UPI App
-                  </a>
-                </>
-              ) : (
-                <p className="payment-error">
-                  Payment was created, but the UPI QR information
-                  was not returned by the server.
-                </p>
-              )}
-            </>
+          <div className="mock-payment-row">
+            <span>Status</span>
+
+            <strong
+              className={
+                isSuccess
+                  ? "mock-status-success"
+                  : "mock-status-pending"
+              }
+            >
+              {payment.status || "PENDING"}
+            </strong>
+          </div>
+
+          {payment.transactionId && (
+            <div className="mock-payment-row">
+              <span>Test reference</span>
+              <strong>{payment.transactionId}</strong>
+            </div>
           )}
 
-          <div className="payment-pending">
-            <strong>
-              Payment status: {payment.status || "PENDING"}
-            </strong>
+          {!isSuccess && (
+            <button
+              type="button"
+              className="payment-create-button"
+              onClick={simulatePayment}
+              disabled={loading}
+            >
+              {loading
+                ? "Processing test..."
+                : "Simulate Test Payment"}
+            </button>
+          )}
 
-            <p>
-              {payment.paymentMethod === "UPI"
-                ? "Payment will remain pending until it is verified."
-                : "Pay the amount when the equipment service is provided."}
-            </p>
-          </div>
+          {isSuccess && (
+            <div className="mock-success-message">
+              <strong>Test payment successful</strong>
+              <p>
+                This status was generated by the local simulator.
+                No money was transferred.
+              </p>
+            </div>
+          )}
         </div>
       )}
+
+      {error && (
+        <p className="payment-error" role="alert">
+          {error}
+        </p>
+      )}
+
+      {success && (
+        <p className="payment-success" role="status">
+          {success}
+        </p>
+      )}
+
+      <p className="mock-payment-warning">
+        Development only: this screen does not accept or verify
+        real payments.
+      </p>
     </section>
   );
 };

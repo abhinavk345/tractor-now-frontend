@@ -3,11 +3,15 @@ package com.sita.enterprises.TractorNow.service.impl;
 
 import com.sita.enterprises.TractorNow.entity.Booking;
 import com.sita.enterprises.TractorNow.entity.Payment;
+import com.sita.enterprises.TractorNow.entity.User;
 import com.sita.enterprises.TractorNow.enums.BookingStatus;
 import com.sita.enterprises.TractorNow.enums.PaymentMethod;
+import com.sita.enterprises.TractorNow.enums.PaymentProvider;
 import com.sita.enterprises.TractorNow.enums.PaymentStatus;
 import com.sita.enterprises.TractorNow.repository.BookingRepository;
 import com.sita.enterprises.TractorNow.repository.PaymentRepository;
+import com.sita.enterprises.TractorNow.service.EmailService;
+import com.sita.enterprises.TractorNow.service.NotificationService;
 import com.sita.enterprises.TractorNow.service.PaymentService;
 
 import lombok.RequiredArgsConstructor;
@@ -18,10 +22,13 @@ import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.LocalDateTime;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 
 @Service
@@ -34,15 +41,11 @@ public class PaymentServiceImpl implements PaymentService {
 
     private final PaymentRepository paymentRepository;
     private final BookingRepository bookingRepository;
+    private final NotificationService notificationService;
+    private final EmailService emailService;
 
     @Override
-    public Object createPayment(
-            Long bookingId,
-            PaymentMethod paymentMethod
-    ) {
-
-        log.info("Creating payment for booking: {}", bookingId);
-        log.info("Payment method: {}", paymentMethod);
+    public Object createPayment(Long bookingId, PaymentMethod paymentMethod) {
 
         if (bookingId == null || paymentMethod == null) {
             throw new ResponseStatusException(
@@ -52,12 +55,10 @@ public class PaymentServiceImpl implements PaymentService {
         }
 
         Booking booking = bookingRepository.findById(bookingId)
-                .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
-                                "Booking not found"
-                        )
-                );
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Booking not found"
+                ));
 
         if (booking.getStatus() == BookingStatus.CANCELLED) {
             throw new ResponseStatusException(
@@ -66,7 +67,6 @@ public class PaymentServiceImpl implements PaymentService {
             );
         }
 
-        // Check whether a payment already exists.
         var existingPayment =
                 paymentRepository.findByBookingId(bookingId);
 
@@ -74,15 +74,7 @@ public class PaymentServiceImpl implements PaymentService {
 
             Payment payment = existingPayment.get();
 
-            // Do not create duplicate payment records.
-            // Return the existing payment when the method matches.
             if (payment.getPaymentMethod() == paymentMethod) {
-
-                log.info(
-                        "Existing payment returned. Payment ID: {}",
-                        payment.getId()
-                );
-
                 return toResponse(payment);
             }
 
@@ -93,19 +85,25 @@ public class PaymentServiceImpl implements PaymentService {
             );
         }
 
+        LocalDateTime now = LocalDateTime.now();
+
         Payment payment = Payment.builder()
                 .booking(booking)
                 .amount(booking.getTotalAmount())
                 .paymentMethod(paymentMethod)
+                .paymentProvider(PaymentProvider.MOCK)
+                .currency("INR")
                 .status(PaymentStatus.PENDING)
-                .paymentDate(LocalDateTime.now())
+                .paymentDate(now)
+                .updatedAt(now)
                 .build();
 
         Payment saved = paymentRepository.save(payment);
 
         log.info(
-                "Payment created successfully. Payment ID: {}",
-                saved.getId()
+                "Local test payment created. Payment ID: {}, Booking ID: {}",
+                saved.getId(),
+                bookingId
         );
 
         return toResponse(saved);
@@ -116,12 +114,10 @@ public class PaymentServiceImpl implements PaymentService {
     public Object getPaymentById(Long id) {
 
         Payment payment = paymentRepository.findById(id)
-                .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
-                                "Payment not found"
-                        )
-                );
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Payment not found"
+                ));
 
         return toResponse(payment);
     }
@@ -131,36 +127,29 @@ public class PaymentServiceImpl implements PaymentService {
     public Object getPaymentByBooking(Long bookingId) {
 
         Payment payment = paymentRepository.findByBookingId(bookingId)
-                .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
-                                "Payment not found for this booking"
-                        )
-                );
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Payment not found for this booking"
+                ));
 
         return toResponse(payment);
     }
 
     @Override
-    public Object markSuccess(
-            Long paymentId,
-            String transactionId
-    ) {
+    public Object markSuccess(Long paymentId, String transactionId) {
 
         if (transactionId == null || transactionId.isBlank()) {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST,
-                    "A verified transaction ID is required"
+                    "Test transaction reference is required"
             );
         }
 
         Payment payment = paymentRepository.findById(paymentId)
-                .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
-                                "Payment not found"
-                        )
-                );
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Payment not found"
+                ));
 
         if (payment.getStatus() == PaymentStatus.SUCCESS) {
             throw new ResponseStatusException(
@@ -169,16 +158,92 @@ public class PaymentServiceImpl implements PaymentService {
             );
         }
 
+        if (payment.getPaymentProvider() != PaymentProvider.MOCK) {
+            throw new ResponseStatusException(
+                    HttpStatus.CONFLICT,
+                    "This operation is only available for local mock payments"
+            );
+        }
+
         payment.setStatus(PaymentStatus.SUCCESS);
         payment.setTransactionId(transactionId.trim());
         payment.setPaymentDate(LocalDateTime.now());
+        payment.setUpdatedAt(LocalDateTime.now());
 
         Payment saved = paymentRepository.save(payment);
 
-        log.info(
-                "Payment verified successfully. Payment ID: {}",
-                paymentId
-        );
+        Booking booking = saved.getBooking();
+        User farmer = booking.getFarmer();
+
+        User owner = booking.getOwner();
+
+        if (owner == null && booking.getEquipment() != null) {
+            owner = booking.getEquipment().getOwner();
+        }
+
+        if (farmer != null) {
+            notificationService.create(
+                    farmer.getId(),
+                    "Test Payment Successful",
+                    "Your local test payment for booking "
+                            + booking.getBookingNumber()
+                            + " was marked successful.",
+                    "PAYMENT"
+            );
+        }
+
+        if (owner != null &&
+                farmer != null &&
+                !owner.getId().equals(farmer.getId())) {
+
+            notificationService.create(
+                    owner.getId(),
+                    "Test Payment Updated",
+                    "The local test payment for booking "
+                            + booking.getBookingNumber()
+                            + " was marked successful.",
+                    "PAYMENT"
+            );
+        }
+
+        final User equipmentOwner = owner;
+
+        afterCommit(() -> {
+
+            String bookingNumber = booking.getBookingNumber();
+
+            String amount = String.format(
+                    Locale.US,
+                    "INR %.2f",
+                    saved.getAmount()
+            );
+
+            if (farmer != null && farmer.getEmail() != null) {
+                emailService.sendPaymentSuccessEmail(
+                        farmer.getEmail(),
+                        farmer.getFullName(),
+                        bookingNumber,
+                        amount,
+                        saved.getTransactionId()
+                );
+            }
+
+            if (equipmentOwner != null &&
+                    farmer != null &&
+                    !equipmentOwner.getId().equals(farmer.getId()) &&
+                    equipmentOwner.getEmail() != null) {
+
+                emailService.sendPaymentSuccessEmail(
+                        equipmentOwner.getEmail(),
+                        equipmentOwner.getFullName(),
+                        bookingNumber,
+                        amount,
+                        saved.getTransactionId()
+                );
+            }
+        });
+
+        log.info("Local test payment marked successful: {}", paymentId);
 
         return toResponse(saved);
     }
@@ -187,12 +252,10 @@ public class PaymentServiceImpl implements PaymentService {
     public Object markFailed(Long paymentId) {
 
         Payment payment = paymentRepository.findById(paymentId)
-                .orElseThrow(() ->
-                        new ResponseStatusException(
-                                HttpStatus.NOT_FOUND,
-                                "Payment not found"
-                        )
-                );
+                .orElseThrow(() -> new ResponseStatusException(
+                        HttpStatus.NOT_FOUND,
+                        "Payment not found"
+                ));
 
         if (payment.getStatus() == PaymentStatus.SUCCESS) {
             throw new ResponseStatusException(
@@ -202,15 +265,29 @@ public class PaymentServiceImpl implements PaymentService {
         }
 
         payment.setStatus(PaymentStatus.FAILED);
+        payment.setUpdatedAt(LocalDateTime.now());
 
         Payment saved = paymentRepository.save(payment);
 
-        log.info(
-                "Payment marked as failed. Payment ID: {}",
-                paymentId
-        );
-
         return toResponse(saved);
+    }
+
+    private void afterCommit(Runnable action) {
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            action.run();
+                        }
+                    }
+            );
+
+        } else {
+            action.run();
+        }
     }
 
     private Map<String, Object> toResponse(Payment payment) {
@@ -221,9 +298,13 @@ public class PaymentServiceImpl implements PaymentService {
         response.put("bookingId", payment.getBooking().getId());
         response.put("amount", payment.getAmount());
         response.put("paymentMethod", payment.getPaymentMethod());
+        response.put("paymentProvider", payment.getPaymentProvider());
+        response.put("currency", payment.getCurrency());
         response.put("status", payment.getStatus());
         response.put("transactionId", payment.getTransactionId());
+        response.put("providerReference", payment.getProviderReference());
         response.put("paymentDate", payment.getPaymentDate());
+        response.put("updatedAt", payment.getUpdatedAt());
 
         return response;
     }

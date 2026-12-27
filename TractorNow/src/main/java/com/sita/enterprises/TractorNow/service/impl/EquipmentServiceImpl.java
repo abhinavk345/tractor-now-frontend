@@ -501,19 +501,41 @@ public class EquipmentServiceImpl implements EquipmentService {
     private User getAuthenticatedOwner(Authentication authentication) {
 
         if (authentication == null || !authentication.isAuthenticated()) {
-            throw new RuntimeException("User is not authenticated");
+            throw new IllegalStateException("User is not authenticated");
         }
 
-        String email = authentication.getName();
-        System.out.println("Authenticated name: " + authentication.getName());
-        System.out.println("Authorities: " + authentication.getAuthorities());
-        System.out.println("Principal: " + authentication.getPrincipal());
+        Long userId;
 
-        return userRepository.findByEmail(email)
+        try {
+            userId = Long.valueOf(authentication.getName());
+        } catch (NumberFormatException exception) {
+            throw new IllegalStateException(
+                    "Invalid authenticated user ID",
+                    exception
+            );
+        }
+
+        User owner = userRepository.findById(userId)
                 .orElseThrow(() ->
-                        new RuntimeException("Owner not found"));
-    }
+                        new NoSuchElementException(
+                                "Authenticated owner not found for ID: " + userId
+                        )
+                );
 
+        boolean isOwner = authentication.getAuthorities().stream()
+                .anyMatch(authority ->
+                        authority.getAuthority().equals("ROLE_OWNER") ||
+                                authority.getAuthority().equals("ROLE_EQUIPMENT_OWNER")
+                );
+
+        if (!isOwner) {
+            throw new SecurityException(
+                    "Only equipment owners can add equipment"
+            );
+        }
+
+        return owner;
+    }
 
     private Map<String, Object> toResponse(
             Equipment equipment

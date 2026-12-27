@@ -14,6 +14,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.sita.enterprises.TractorNow.service.NotificationService;
+import com.sita.enterprises.TractorNow.service.EmailService;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
@@ -29,6 +32,7 @@ public class BookingServiceImpl implements BookingService {
     private final EquipmentRepository equipmentRepository;
     private final UserRepository userRepository;
     private final NotificationService notificationService;
+    private final EmailService emailService;
 
     @Override
     public Object create(BookingRequest request) {
@@ -126,7 +130,7 @@ public class BookingServiceImpl implements BookingService {
         booking.setCreatedAt(LocalDateTime.now());
 
         Booking saved = bookingRepository.save(booking);
-
+        notifyBookingConfirmed(saved);
         notificationService.create(
                 saved.getEquipment().getOwner().getId(),
                 "New Booking Request",
@@ -134,6 +138,13 @@ public class BookingServiceImpl implements BookingService {
                 "BOOKING"
         );
 
+        // Email to equipment owner, after database commit
+        afterCommit(() -> emailService.sendBookingRequestEmail(
+                saved.getEquipment().getOwner().getEmail(),
+                saved.getEquipment().getOwner().getFullName(),
+                saved.getBookingNumber(),
+                saved.getEquipment().getName()
+        ));
         return toResponse(saved);
     }
 
@@ -598,6 +609,41 @@ public class BookingServiceImpl implements BookingService {
         return toResponse(saved);
     }
 
+    private void notifyBookingConfirmed(Booking saved) {
+
+        notificationService.create(
+                saved.getFarmer().getId(),
+                "Booking Confirmed",
+                "Your booking for " + saved.getEquipment().getName()
+                        + " has been confirmed by the equipment owner.",
+                "BOOKING"
+        );
+
+        afterCommit(() -> emailService.sendBookingConfirmationEmail(
+                saved.getFarmer().getEmail(),
+                saved.getFarmer().getFullName(),
+                saved.getBookingNumber(),
+                saved.getEquipment().getName()
+        ));
+    }
+
+    private void afterCommit(Runnable action) {
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+
+            TransactionSynchronizationManager.registerSynchronization(
+                    new TransactionSynchronization() {
+                        @Override
+                        public void afterCommit() {
+                            action.run();
+                        }
+                    }
+            );
+
+        } else {
+            action.run();
+        }
+    }
 
     public Object cancel(Long id, Long ownerId) {
 
