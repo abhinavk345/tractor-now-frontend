@@ -391,49 +391,7 @@ useEffect(() => {
 
   return (
     <div className="app-layout">
-      {/* ================= HEADER ================= */}
-
-      <header className="top-header">
-        <div className="header-brand">
-          <div className="header-logo">🚜</div>
-
-          <div>
-            <h1>{t("app.name")}</h1>
-
-            <span>{t("app.tagline")}</span>
-          </div>
-        </div>
-
-        <div className="header-actions">
-          <button
-            type="button"
-            className="notification-button"
-            onClick={() => navigate("/notifications")}
-            aria-label="Notifications"
-            title="Notifications"
-          >
-            🔔
-          </button>
-
-          <button
-            type="button"
-            className="profile-mini"
-            onClick={() => navigate("/farmer/profile")}
-            aria-label={t("profile.profile")}
-            title={t("profile.profile")}
-          >
-            {user?.profileImage ? (
-              <img
-                src={user.profileImage}
-                alt="Profile"
-                className="home-profile-image"
-              />
-            ) : (
-              <span className="profile-fallback-icon">👨‍🌾</span>
-            )}
-          </button>
-        </div>
-      </header>
+   
 
       {/* ================= MAIN ================= */}
 
@@ -794,62 +752,7 @@ useEffect(() => {
 
       {/* ================= BOTTOM NAVIGATION ================= */}
 
-      <nav className="bottom-navigation">
 
-  <button
-    type="button"
-    className="bottom-nav-item active"
-    onClick={() => navigate("/farmer/home")}
-  >
-    <AppIcon name="home" size={22} />
-    <small>{t("navigation.home")}</small>
-  </button>
-
-  <button
-    type="button"
-    className="bottom-nav-item"
-    onClick={() => navigate("/equipment/search")}
-  >
-    <AppIcon name="search" size={22} />
-    <small>{t("navigation.search")}</small>
-  </button>
-
-  <button
-    type="button"
-    className="bottom-nav-item"
-    onClick={() => navigate("/bookings")}
-  >
-    <AppIcon name="bookings" size={22} />
-    <small>{t("navigation.bookings")}</small>
-  </button>
-
-  <button
-    type="button"
-    className="bottom-nav-item chat-nav-item"
-    onClick={() => navigate("/chat")}
-    aria-label={`${t("navigation.chat")}${unreadChatCount > 0 ? `, ${unreadChatCount} unread` : ""}`}
-  >
-    <span className="chat-nav-icon-wrap" style={{ position: "relative", display: "inline-flex" }}>
-      <AppIcon name="chat" size={22} />
-      {unreadChatCount > 0 && (
-        <span style={{ position: "absolute", top: -8, right: -11, minWidth: 17, height: 17, padding: "0 4px", borderRadius: 999, background: "#e53935", color: "#fff", fontSize: 10, fontWeight: 700, lineHeight: "17px", textAlign: "center", boxShadow: "0 1px 4px rgba(0,0,0,.2)" }}>
-          {unreadChatCount > 99 ? "99+" : unreadChatCount}
-        </span>
-      )}
-    </span>
-    <small>{t("navigation.chat")}</small>
-  </button>
-
-  <button
-    type="button"
-    className="bottom-nav-item"
-    onClick={() => navigate("/farmer/profile")}
-  >
-    <AppIcon name="profile" size={22} />
-    <small>{t("navigation.profile")}</small>
-  </button>
-
-</nav>
     </div>
   );
 };

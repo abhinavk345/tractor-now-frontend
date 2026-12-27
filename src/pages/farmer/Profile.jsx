@@ -483,54 +483,6 @@ const Profile = () => {
           <strong>Farmer</strong>
         </div>
       </section>
-
-      {/* BOTTOM NAVIGATION - EXISTING DESIGN PRESERVED */}
-      <nav className="bottom-navigation">
-        <button
-          type="button"
-          className="bottom-nav-item"
-          onClick={() => navigate("/farmer/home")}
-        >
-          <span>🏠</span>
-          <small>Home</small>
-        </button>
-
-        <button
-          type="button"
-          className="bottom-nav-item"
-          onClick={() => navigate("/equipment/search")}
-        >
-          <span>🔍</span>
-          <small>Search</small>
-        </button>
-
-        <button
-          type="button"
-          className="bottom-nav-item"
-          onClick={() => navigate("/bookings")}
-        >
-          <span>📅</span>
-          <small>Bookings</small>
-        </button>
-
-        <button
-          type="button"
-          className="bottom-nav-item"
-          onClick={() => navigate("/chat")}
-        >
-          <span>💬</span>
-          <small>Chat</small>
-        </button>
-
-        <button
-          type="button"
-          className="bottom-nav-item active"
-          onClick={() => navigate("/farmer/profile")}
-        >
-          <span>👤</span>
-          <small>Profile</small>
-        </button>
-      </nav>
     </div>
   );
 };

@@ -11,7 +11,15 @@ import lombok.*;
 import java.time.LocalDateTime;
 
 @Entity
-@Table(name = "payments")
+@Table(
+        name = "payments",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uk_payments_booking_id",
+                        columnNames = "booking_id"
+                )
+        }
+)
 @Getter
 @Setter
 @NoArgsConstructor

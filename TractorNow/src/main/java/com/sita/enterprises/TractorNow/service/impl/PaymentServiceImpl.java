@@ -12,6 +12,7 @@ import com.sita.enterprises.TractorNow.repository.BookingRepository;
 import com.sita.enterprises.TractorNow.repository.PaymentRepository;
 import com.sita.enterprises.TractorNow.service.EmailService;
 import com.sita.enterprises.TractorNow.service.NotificationService;
+import com.sita.enterprises.TractorNow.service.PaymentHistoryService;
 import com.sita.enterprises.TractorNow.service.PaymentService;
 
 import lombok.RequiredArgsConstructor;
@@ -43,6 +44,7 @@ public class PaymentServiceImpl implements PaymentService {
     private final BookingRepository bookingRepository;
     private final NotificationService notificationService;
     private final EmailService emailService;
+    private final PaymentHistoryService historyService;
 
     @Override
     public Object createPayment(Long bookingId, PaymentMethod paymentMethod) {
@@ -99,6 +101,13 @@ public class PaymentServiceImpl implements PaymentService {
                 .build();
 
         Payment saved = paymentRepository.save(payment);
+        historyService.record(
+                saved,
+                null,
+                PaymentStatus.PENDING,
+                null,
+                "Local test payment created"
+        );
 
         log.info(
                 "Local test payment created. Payment ID: {}, Booking ID: {}",
@@ -264,11 +273,22 @@ public class PaymentServiceImpl implements PaymentService {
             );
         }
 
+        PaymentStatus previousStatus = payment.getStatus();
+
         payment.setStatus(PaymentStatus.FAILED);
         payment.setUpdatedAt(LocalDateTime.now());
 
         Payment saved = paymentRepository.save(payment);
 
+
+        payment.setUpdatedAt(LocalDateTime.now());
+        historyService.record(
+                saved,
+                previousStatus,
+                PaymentStatus.FAILED,
+                null,
+                "Payment marked failed"
+        );
         return toResponse(saved);
     }
 

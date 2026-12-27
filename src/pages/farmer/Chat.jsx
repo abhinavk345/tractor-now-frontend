@@ -621,45 +621,6 @@ const Chat = () => {
 
       {error && <div className="chat-error">{error}</div>}
 
-      {/* Farmer bottom navigation */}
-      <nav className="bottom-navigation">
-        <button
-          className="bottom-nav-item"
-          onClick={() => navigate("/farmer/home")}
-        >
-          <span>🏠</span>
-          <small>{t("navigation.home")}</small>
-        </button>
-
-        <button
-          className="bottom-nav-item"
-          onClick={() => navigate("/equipment/search")}
-        >
-          <span>🔍</span>
-          <small>{t("navigation.search")}</small>
-        </button>
-
-        <button
-          className="bottom-nav-item"
-          onClick={() => navigate("/bookings")}
-        >
-          <span>📅</span>
-          <small>{t("navigation.bookings")}</small>
-        </button>
-
-        <button className="bottom-nav-item active">
-          <span>💬</span>
-          <small>{t("navigation.chat")}</small>
-        </button>
-
-        <button
-          className="bottom-nav-item"
-          onClick={() => navigate("/farmer/profile")}
-        >
-          <span>👤</span>
-          <small>{t("navigation.profile")}</small>
-        </button>
-      </nav>
       {selectedConversation && <CallPanel call={call} />}
     </div>
   );

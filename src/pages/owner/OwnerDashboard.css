@@ -933,3 +933,64 @@ button.owner-action-card {
     height: 22px;
   }
 }
+/* ==================================
+   FIXED OWNER DASHBOARD SIDEBAR
+================================== */
+
+.owner-dashboard {
+  display: flex;
+  min-height: 100vh;
+  position: relative;
+}
+
+/* Sidebar stays fixed while scrolling */
+.owner-sidebar {
+  position: fixed !important;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: 265px;
+  height: 100vh;
+  overflow-y: auto;
+  overflow-x: hidden;
+  flex-shrink: 0;
+  z-index: 1000;
+}
+
+/* Main dashboard scrolls independently */
+.owner-main {
+  margin-left: 265px;
+  width: calc(100% - 265px);
+  min-width: 0;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Sidebar scrollbar */
+.owner-sidebar::-webkit-scrollbar {
+  width: 5px;
+}
+
+.owner-sidebar::-webkit-scrollbar-thumb {
+  background: rgba(100, 116, 139, 0.4);
+  border-radius: 10px;
+}
+
+/* Responsive layout */
+@media (max-width: 768px) {
+  .owner-sidebar {
+    position: relative !important;
+    width: 100%;
+    height: auto;
+    bottom: auto;
+  }
+
+  .owner-dashboard {
+    display: block;
+  }
+
+  .owner-main {
+    margin-left: 0;
+    width: 100%;
+  }
+}

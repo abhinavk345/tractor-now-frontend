@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import Header from "./components/Header";
 
 import MediaTest from "./pages/test/MediaTest";
 import Login from "./auth/Login";
@@ -72,6 +73,7 @@ function NotFound() {
 function App() {
   return (
     <BrowserRouter>
+    <Header />
       <Routes>
         {/* PUBLIC ROUTES */}
 

@@ -17,7 +17,7 @@ const PaymentCheckout = ({ bookingId, amount }) => {
 
       const token = localStorage.getItem("token");
 
-      const response = await api.post(
+      const response = await api.get(
         `/payments/booking/${bookingId}`,
         { paymentMethod: method },
         {

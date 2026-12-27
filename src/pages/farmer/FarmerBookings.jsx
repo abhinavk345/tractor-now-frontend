@@ -290,11 +290,7 @@ const FarmerBookings = () => {
         </section>
       )}
 
-      <Footer
-        t={t}
-        setSearchText={() => {}}
-        focusHomeSearch={ () => {} }
-      />
+      
     </div>
   );
 };
