@@ -26,6 +26,7 @@ public class UserProfileController {
 
     private final UserProfileService userProfileService;
 
+
     @GetMapping("/{userId}/profile")
     public ResponseEntity<?> getProfile(
             @PathVariable Long userId) {

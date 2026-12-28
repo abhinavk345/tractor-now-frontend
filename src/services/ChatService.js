@@ -61,6 +61,26 @@ export const markMessageRead = async (messageId) => {
   return response.data;
 };
 
+export const getUserProfile = async (userId) => {
+  if (!userId) {
+    throw new Error("User ID is required");
+  }
+
+  const token = localStorage.getItem("token");
+
+  const response = await axios.get(
+    `${API_BASE_URL}/users/${userId}/profile`,
+    {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+      withCredentials: true,
+    }
+  );
+
+  return response.data?.data;
+};
+
 export const sendAttachment = async (
   conversationId,
   file,
@@ -86,3 +106,31 @@ export const sendAttachment = async (
 
   return response.data;
 };
+
+const fetchChatProfile = async (userId, endpoint) => {
+  if (!userId) {
+    throw new Error("Participant ID is missing");
+  }
+
+  const response = await axios.get(
+    `${API_BASE_URL}/users/${userId}/${endpoint}`,
+    {
+      headers: {
+        Authorization: `Bearer ${localStorage.getItem("token")}`,
+      },
+      withCredentials: true,
+    }
+  );
+
+  if (!response.data?.success || !response.data?.data) {
+    throw new Error("Unable to retrieve user profile");
+  }
+
+  return response.data.data;
+};
+
+export const getFarmerProfile = (userId) =>
+  fetchChatProfile(userId, "profile");
+
+export const getOwnerProfile = (userId) =>
+  fetchChatProfile(userId, "owner-profile");

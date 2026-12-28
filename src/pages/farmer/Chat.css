@@ -934,3 +934,177 @@
     width: min(320px, 90vw);
   }
 }
+
+/* Profile avatar */
+.chat-profile-avatar-button {
+  border: none;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.conversation-avatar {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #e5f2e8;
+  color: #237a3b;
+  font-weight: 700;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+
+.conversation-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.chat-profile-avatar-button:hover .conversation-avatar {
+  box-shadow: 0 0 0 3px rgba(35, 122, 59, 0.2);
+}
+
+.chat-profile-large-avatar {
+  width: 100px;
+  height: 100px;
+  margin: 10px auto;
+  font-size: 30px;
+}
+
+/* Profile popup */
+.chat-profile-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  background: rgba(0, 0, 0, 0.5);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 16px;
+}
+
+.chat-profile-modal {
+  background: #fff;
+  width: 100%;
+  max-width: 430px;
+  max-height: 85vh;
+  overflow-y: auto;
+  border-radius: 16px;
+  padding: 20px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.2);
+}
+
+.chat-profile-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid #eee;
+  padding-bottom: 12px;
+}
+
+.chat-profile-header h3 {
+  margin: 0;
+  font-size: 19px;
+}
+
+.chat-profile-header button {
+  border: none;
+  background: #f2f2f2;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.chat-profile-content {
+  text-align: center;
+  padding-top: 14px;
+}
+
+.chat-profile-content h3 {
+  margin: 10px 0 4px;
+}
+
+.chat-profile-role {
+  display: inline-block;
+  font-size: 12px;
+  color: #287c3b;
+  background: #e8f5e9;
+  padding: 5px 12px;
+  border-radius: 20px;
+}
+
+.chat-profile-fields {
+  margin-top: 22px;
+  text-align: left;
+}
+
+.chat-profile-field {
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 11px 0;
+  border-bottom: 1px solid #eee;
+  font-size: 14px;
+}
+
+.chat-profile-field span {
+  color: #777;
+}
+
+.chat-profile-field strong {
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.chat-profile-loading,
+.chat-profile-error {
+  text-align: center;
+  padding: 30px 10px;
+}
+
+.chat-profile-error {
+  color: #c62828;
+}
+
+.chat-profile-error button {
+  padding: 9px 20px;
+  border: none;
+  border-radius: 7px;
+  background: #287c3b;
+  color: white;
+  cursor: pointer;
+}
+
+.chat-profile-spinner {
+  width: 32px;
+  height: 32px;
+  margin: auto;
+  border: 3px solid #ddd;
+  border-top-color: #287c3b;
+  border-radius: 50%;
+  animation: chat-profile-spin 0.8s linear infinite;
+}
+
+@keyframes chat-profile-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (max-width: 600px) {
+  .chat-profile-modal {
+    max-width: 100%;
+    padding: 16px;
+  }
+
+  .chat-profile-field {
+    font-size: 13px;
+  }
+}

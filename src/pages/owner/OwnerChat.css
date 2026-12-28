@@ -929,3 +929,410 @@
     width: min(320px, 90vw);
   }
 }
+
+/* =========================================
+   CLICKABLE FARMER PROFILE TRIGGERS
+========================================= */
+
+.owner-chat-list-profile-button,
+.owner-chat-header-profile-button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.owner-chat-list-profile-button {
+  padding: 12px;
+}
+
+.owner-chat-list-profile-button:hover,
+.owner-chat-header-profile-button:hover {
+  background: rgba(37, 99, 235, 0.06);
+}
+
+.owner-chat-list-profile-button:focus-visible,
+.owner-chat-header-profile-button:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
+.owner-chat-header-profile-button {
+  flex: 1;
+  width: auto;
+  border-radius: 10px;
+}
+
+.owner-chat-participant-info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.owner-chat-participant-info strong {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.owner-chat-participant-info small {
+  color: #64748b;
+  font-size: 12px;
+}
+
+.owner-conversation-details {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.owner-conversation-details strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* =========================================
+   PROFILE MODAL OVERLAY
+========================================= */
+
+.owner-chat-profile-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(15, 23, 42, 0.62);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+}
+
+/* =========================================
+   PROFILE MODAL
+========================================= */
+
+.owner-chat-profile-modal {
+  position: relative;
+  width: 100%;
+  max-width: 470px;
+  max-height: 88vh;
+  overflow-y: auto;
+  background: #ffffff;
+  border-radius: 18px;
+  box-shadow: 0 24px 70px rgba(0, 0, 0, 0.25);
+  animation: ownerProfileAppear 0.2s ease-out;
+}
+
+@keyframes ownerProfileAppear {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* =========================================
+   PROFILE HEADER
+========================================= */
+
+.owner-chat-profile-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 17px 20px;
+  background: #ffffff;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.owner-chat-profile-header h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.owner-chat-profile-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 50%;
+  background: #f1f5f9;
+  color: #334155;
+  font-size: 17px;
+  cursor: pointer;
+  transition: 0.2s ease;
+}
+
+.owner-chat-profile-close:hover {
+  background: #fee2e2;
+  color: #dc2626;
+}
+
+/* =========================================
+   PROFILE PHOTO
+========================================= */
+
+.owner-chat-profile-content {
+  padding: 22px;
+}
+
+.owner-chat-profile-photo-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding-bottom: 22px;
+  border-bottom: 1px solid #e5e7eb;
+}
+
+.owner-chat-profile-photo,
+.owner-chat-profile-photo-placeholder {
+  width: 105px;
+  height: 105px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 4px solid #dbeafe;
+}
+
+.owner-chat-profile-photo-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #eff6ff;
+  font-size: 42px;
+}
+
+.owner-chat-profile-photo-section h2 {
+  margin: 13px 0 5px;
+  color: #0f172a;
+  font-size: 21px;
+  text-align: center;
+}
+
+.owner-chat-profile-role {
+  display: inline-block;
+  padding: 5px 13px;
+  border-radius: 20px;
+  background: #dbeafe;
+  color: #1d4ed8;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+
+/* =========================================
+   PROFILE DETAILS
+========================================= */
+
+.owner-chat-profile-details {
+  padding-top: 20px;
+}
+
+.owner-chat-profile-details h4 {
+  margin: 17px 0 12px;
+  color: #334155;
+  font-size: 14px;
+}
+
+.owner-chat-profile-field {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 11px 0;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.owner-chat-profile-label {
+  flex: 0 0 42%;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.owner-chat-profile-value {
+  flex: 1;
+  color: #1e293b;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* =========================================
+   LOADING
+========================================= */
+
+.owner-chat-profile-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 230px;
+  gap: 14px;
+  color: #64748b;
+}
+
+.owner-chat-profile-spinner {
+  width: 38px;
+  height: 38px;
+  border: 4px solid #dbeafe;
+  border-top-color: #2563eb;
+  border-radius: 50%;
+  animation: ownerProfileSpin 0.8s linear infinite;
+}
+
+@keyframes ownerProfileSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* =========================================
+   ERROR
+========================================= */
+
+.owner-chat-profile-error {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-height: 230px;
+  padding: 25px;
+  text-align: center;
+  color: #64748b;
+}
+
+.owner-chat-profile-error span {
+  font-size: 32px;
+}
+
+.owner-chat-profile-error p {
+  margin: 0;
+  font-size: 14px;
+}
+
+.owner-chat-profile-error button {
+  padding: 9px 18px;
+  border: none;
+  border-radius: 8px;
+  background: #2563eb;
+  color: white;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.owner-chat-profile-error button:hover {
+  background: #1d4ed8;
+}
+
+/* =========================================
+   MOBILE RESPONSIVENESS
+========================================= */
+
+@media (max-width: 600px) {
+  .owner-chat-profile-overlay {
+    padding: 12px;
+  }
+
+  .owner-chat-profile-modal {
+    max-height: 90vh;
+    border-radius: 14px;
+  }
+
+  .owner-chat-profile-content {
+    padding: 17px;
+  }
+
+  .owner-chat-profile-photo,
+  .owner-chat-profile-photo-placeholder {
+    width: 85px;
+    height: 85px;
+  }
+
+  .owner-chat-profile-field {
+    gap: 10px;
+  }
+
+  .owner-chat-profile-label {
+    flex-basis: 40%;
+    font-size: 12px;
+  }
+
+  .owner-chat-profile-value {
+    font-size: 12px;
+  }
+}
+
+/* Small avatar button — only the avatar is clickable */
+.owner-chat-list-profile-button {
+  width: 42px;
+  min-width: 42px;
+  max-width: 42px;
+  height: 42px;
+  min-height: 42px;
+  padding: 0;
+  margin: 0;
+  flex: 0 0 42px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
+.owner-chat-list-profile-button img,
+.owner-chat-list-profile-button .owner-chat-avatar {
+  width: 42px;
+  height: 42px;
+  min-width: 42px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+/* Conversation row */
+.owner-conversation-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+}
+
+/* Name and message details take remaining space */
+.owner-conversation-details {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.owner-conversation-details .owner-chat-name {
+  margin: 0;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}

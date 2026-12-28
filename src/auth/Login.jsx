@@ -448,7 +448,6 @@ const Login = () => {
 
       // Save complete authentication information
       localStorage.setItem("token", token);
-      localStorage.setItem("user", JSON.stringify(loggedInUser));
       localStorage.setItem("tractorNowLastActivity", String(Date.now()));
       localStorage.setItem(
         "user",
