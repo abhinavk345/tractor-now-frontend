@@ -1243,3 +1243,112 @@ button.owner-action-card {
     padding: 12px;
   }
 }
+
+
+/* =========================================
+   BUSINESS RADIO SELECTORS
+   Individual business colors
+========================================= */
+
+.owner-business-radio-group {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.owner-business-radio {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+
+  padding: 9px 15px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+
+  background: #ffffff;
+  color: #475569;
+
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+
+  transition: all 0.2s ease;
+}
+
+.owner-business-radio input[type="radio"] {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  cursor: pointer;
+}
+
+/* Tractor & Farming - Green */
+
+.owner-business-radio:nth-child(1) input {
+  accent-color: #22c55e;
+}
+
+.owner-business-radio:nth-child(1):has(input:checked) {
+  background: #f0fdf4;
+  border-color: #22c55e;
+  color: #15803d;
+}
+
+/* Khad & Beej - Amber */
+
+.owner-business-radio:nth-child(2) input {
+  accent-color: #d97706;
+}
+
+.owner-business-radio:nth-child(2):has(input:checked) {
+  background: #fffbeb;
+  border-color: #d97706;
+  color: #b45309;
+}
+
+/* Medicine - Blue */
+
+.owner-business-radio:nth-child(3) input {
+  accent-color: #2563eb;
+}
+
+.owner-business-radio:nth-child(3):has(input:checked) {
+  background: #eff6ff;
+  border-color: #2563eb;
+  color: #1d4ed8;
+}
+
+/* Kirana - Purple */
+
+.owner-business-radio:nth-child(4) input {
+  accent-color: #9333ea;
+}
+
+.owner-business-radio:nth-child(4):has(input:checked) {
+  background: #faf5ff;
+  border-color: #9333ea;
+  color: #7e22ce;
+}
+
+/* Hover effect */
+
+.owner-business-radio:hover {
+  border-color: #94a3b8;
+  transform: translateY(-1px);
+}
+
+/* Mobile */
+
+@media (max-width: 600px) {
+  .owner-business-radio-group {
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .owner-business-radio {
+    padding: 8px 11px;
+    font-size: 13px;
+  }
+}

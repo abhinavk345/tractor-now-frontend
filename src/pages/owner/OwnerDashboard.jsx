@@ -1,8 +1,7 @@
-
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import Swal from "sweetalert2";
-
+import BusinessDashboard from "./BusinessDashboard";
 import "./OwnerDashboard.css";
 
 import api from "../../services/AuthService";
@@ -59,11 +58,11 @@ const getFileName = (media) =>
 
 const isImageMedia = (media) => {
   const type = String(
-    media?.fileType || media?.contentType || ""
+    media?.fileType || media?.contentType || "",
   ).toLowerCase();
 
   const filePath = String(
-    media?.fileName || media?.fileUrl || ""
+    media?.fileName || media?.fileUrl || "",
   ).toLowerCase();
 
   return (
@@ -94,7 +93,13 @@ const OwnerDashboard = () => {
   const location = useLocation();
 
   const user = useMemo(() => getStoredUser(), []);
+  const [activeBusiness, setActiveBusiness] = useState(() => {
+    const saved = localStorage.getItem("activeBusiness");
 
+    return ["tractor", "khad", "medicine", "kirana"].includes(saved)
+      ? saved
+      : "tractor";
+  });
   const ownerName = user.fullName || user.name || "Equipment Owner";
 
   const ownerPhoto =
@@ -130,43 +135,6 @@ const OwnerDashboard = () => {
   // ------------------------------------------
 
   // IMPORTANT: Every menu item must have an icon.
-  const menuItems = [
-    {
-      label: "Dashboard",
-      path: "/owner/dashboard",
-      icon: LayoutDashboard,
-    },
-    {
-      label: "My Equipment",
-      path: "/owner/equipment",
-      icon: Tractor,
-    },
-    {
-      label: "Add Equipment",
-      path: "/owner/equipment/add",
-      icon: PlusCircle,
-    },
-    {
-      label: "Bookings",
-      path: "/owner/bookings",
-      icon: CalendarCheck,
-    },
-    {
-      label: "Chat",
-      path: "/owner/chat",
-      icon: MessageCircle,
-    },
-    {
-      label: "Earnings",
-      path: "/owner/earnings",
-      icon: IndianRupee,
-    },
-    {
-      label: "My Profile",
-      path: "/owner/profile",
-      icon: UserRound,
-    },
-  ];
 
   const isActive = (path) => {
     if (path === "/owner/dashboard") {
@@ -182,8 +150,7 @@ const OwnerDashboard = () => {
     }
 
     return (
-      location.pathname === path ||
-      location.pathname.startsWith(path + "/")
+      location.pathname === path || location.pathname.startsWith(path + "/")
     );
   };
 
@@ -236,7 +203,7 @@ const OwnerDashboard = () => {
             booking.status ||
               booking.bookingStatus ||
               booking.booking_status ||
-              ""
+              "",
           )
             .trim()
             .toUpperCase();
@@ -284,8 +251,10 @@ const OwnerDashboard = () => {
   }, []);
 
   useEffect(() => {
-    loadDashboardStats();
-  }, [loadDashboardStats]);
+    if (activeBusiness === "tractor") {
+      loadDashboardStats();
+    }
+  }, [activeBusiness, loadDashboardStats]);
 
   // ------------------------------------------
   // LOAD BRANDING MEDIA
@@ -306,9 +275,7 @@ const OwnerDashboard = () => {
           return key === "APP_LOGO" || getFileName(item) === "APP_LOGO";
         });
 
-        const banners = mediaList.filter(
-          (item) => item.id !== logo?.id
-        );
+        const banners = mediaList.filter((item) => item.id !== logo?.id);
 
         if (active) {
           setBranding({
@@ -338,9 +305,7 @@ const OwnerDashboard = () => {
     if (branding.banners.length <= 1) return;
 
     const timer = setInterval(() => {
-      setActiveSlide(
-        (previous) => (previous + 1) % branding.banners.length
-      );
+      setActiveSlide((previous) => (previous + 1) % branding.banners.length);
     }, 5000);
 
     return () => clearInterval(timer);
@@ -349,9 +314,7 @@ const OwnerDashboard = () => {
   const nextSlide = () => {
     if (!branding.banners.length) return;
 
-    setActiveSlide(
-      (previous) => (previous + 1) % branding.banners.length
-    );
+    setActiveSlide((previous) => (previous + 1) % branding.banners.length);
   };
 
   const previousSlide = () => {
@@ -359,8 +322,7 @@ const OwnerDashboard = () => {
 
     setActiveSlide(
       (previous) =>
-        (previous - 1 + branding.banners.length) %
-        branding.banners.length
+        (previous - 1 + branding.banners.length) % branding.banners.length,
     );
   };
 
@@ -448,25 +410,42 @@ const OwnerDashboard = () => {
     },
   ];
 
+  useEffect(() => {
+    const handleBusinessChange = (event) => {
+      const businessId = event.detail;
+
+      if (["tractor", "khad", "medicine", "kirana"].includes(businessId)) {
+        setActiveBusiness(businessId);
+      }
+    };
+
+    window.addEventListener("tractor-business-change", handleBusinessChange);
+
+    return () => {
+      window.removeEventListener(
+        "tractor-business-change",
+        handleBusinessChange,
+      );
+    };
+  }, []);
+
   // ------------------------------------------
   // JSX
   // ------------------------------------------
-
+  // Show the selected business dashboard
+  if (activeBusiness !== "tractor") {
+    return <BusinessDashboard business={activeBusiness} />;
+  }
   return (
     <div className="owner-dashboard">
-
-    
-
       {/* MAIN CONTENT */}
 
       <main className="owner-main">
-
         {/* BANNER CAROUSEL */}
 
         {branding.banners.length > 0 && (
           <section className="owner-banner-section">
             <div className="owner-banner-carousel">
-
               {branding.banners.map((banner, index) => (
                 <div
                   key={banner.id || index}
@@ -509,9 +488,7 @@ const OwnerDashboard = () => {
                       <button
                         type="button"
                         key={banner.id || index}
-                        className={
-                          index === activeSlide ? "active" : ""
-                        }
+                        className={index === activeSlide ? "active" : ""}
                         onClick={() => setActiveSlide(index)}
                         aria-label={`Show banner ${index + 1}`}
                       />
@@ -519,7 +496,6 @@ const OwnerDashboard = () => {
                   </div>
                 </>
               )}
-
             </div>
           </section>
         )}
@@ -529,9 +505,7 @@ const OwnerDashboard = () => {
         <header className="owner-header">
           <div>
             <h1>Owner Dashboard</h1>
-            <p>
-              Manage your agricultural equipment business.
-            </p>
+            <p>Manage your agricultural equipment business.</p>
           </div>
 
           {/* PROFILE PHOTO ONLY IN HEADER */}
@@ -556,8 +530,8 @@ const OwnerDashboard = () => {
             <h2>Welcome, {ownerName}!</h2>
 
             <p>
-              Manage your equipment, track bookings and grow your
-              business with TractorNow.
+              Manage your equipment, track bookings and grow your business with
+              TractorNow.
             </p>
 
             <button
@@ -580,12 +554,9 @@ const OwnerDashboard = () => {
           </div>
 
           <div className="owner-equipment-actions">
-
             <div className="owner-action-card">
               <h3>My Equipment</h3>
-              <p>
-                View, update and manage all your listed equipment.
-              </p>
+              <p>View, update and manage all your listed equipment.</p>
 
               <button
                 type="button"
@@ -597,9 +568,7 @@ const OwnerDashboard = () => {
 
             <div className="owner-action-card">
               <h3>Add Equipment</h3>
-              <p>
-                Register new tractors and agricultural machinery.
-              </p>
+              <p>Register new tractors and agricultural machinery.</p>
 
               <button
                 type="button"
@@ -608,20 +577,16 @@ const OwnerDashboard = () => {
                 Add New Equipment
               </button>
             </div>
-
           </div>
         </section>
 
         {/* BUSINESS OVERVIEW */}
 
         <section className="owner-section">
-
           <div className="owner-section-header">
             <div>
               <h2>Business Overview</h2>
-              <p>
-                Your account statistics and business performance.
-              </p>
+              <p>Your account statistics and business performance.</p>
             </div>
 
             <button
@@ -631,11 +596,7 @@ const OwnerDashboard = () => {
               disabled={refreshing}
               title="Refresh dashboard statistics"
             >
-              <span
-                className={
-                  refreshing ? "owner-refresh-spinning" : ""
-                }
-              >
+              <span className={refreshing ? "owner-refresh-spinning" : ""}>
                 ↻
               </span>
 
@@ -650,8 +611,7 @@ const OwnerDashboard = () => {
               ))}
 
               <small>
-                Values for failed requests are displayed as 0.
-                Try refreshing.
+                Values for failed requests are displayed as 0. Try refreshing.
               </small>
             </div>
           )}
@@ -675,9 +635,7 @@ const OwnerDashboard = () => {
                   <div className="owner-stat-content">
                     <p>{card.title}</p>
 
-                    <h3>
-                      {loading ? "..." : card.value}
-                    </h3>
+                    <h3>{loading ? "..." : card.value}</h3>
 
                     <small>{card.description}</small>
                   </div>
@@ -693,7 +651,6 @@ const OwnerDashboard = () => {
                 ? "Loading dashboard information..."
                 : "Dashboard information"}
           </div>
-
         </section>
 
         {/* QUICK ACTIONS */}
@@ -702,7 +659,6 @@ const OwnerDashboard = () => {
           <h2>Quick Actions</h2>
 
           <div className="owner-actions-grid">
-
             <button
               type="button"
               className="owner-action-card"
@@ -714,9 +670,7 @@ const OwnerDashboard = () => {
 
               <div className="owner-action-content">
                 <h3>Add Equipment</h3>
-                <p>
-                  List a tractor or agricultural machine.
-                </p>
+                <p>List a tractor or agricultural machine.</p>
               </div>
             </button>
 
@@ -731,9 +685,7 @@ const OwnerDashboard = () => {
 
               <div className="owner-action-content">
                 <h3>Manage Equipment</h3>
-                <p>
-                  View and update your equipment listings.
-                </p>
+                <p>View and update your equipment listings.</p>
               </div>
             </button>
 
@@ -748,9 +700,7 @@ const OwnerDashboard = () => {
 
               <div className="owner-action-content">
                 <h3>Manage Bookings</h3>
-                <p>
-                  View customer booking requests.
-                </p>
+                <p>View customer booking requests.</p>
               </div>
             </button>
 
@@ -765,9 +715,7 @@ const OwnerDashboard = () => {
 
               <div className="owner-action-content">
                 <h3>Messages</h3>
-                <p>
-                  Read farmer messages and reply to customers.
-                </p>
+                <p>Read farmer messages and reply to customers.</p>
               </div>
             </button>
 
@@ -782,12 +730,9 @@ const OwnerDashboard = () => {
 
               <div className="owner-action-content">
                 <h3>Update Profile</h3>
-                <p>
-                  Manage your account information.
-                </p>
+                <p>Manage your account information.</p>
               </div>
             </button>
-
           </div>
         </section>
 
@@ -796,7 +741,6 @@ const OwnerDashboard = () => {
         <footer className="owner-footer">
           © {new Date().getFullYear()} TractorNow. All rights reserved.
         </footer>
-
       </main>
     </div>
   );
