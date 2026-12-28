@@ -1,8 +1,10 @@
+
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import useWebRTCCall from "../../hooks/useWebRTCCall";
 import CallPanel from "../../components/chat/CallPanel.jsx";
 import EmojiPicker from "emoji-picker-react";
+import ParticipantProfileModal from "../../components/chat/ParticipantProfileModal";
 
 import {
   getConversations,
@@ -248,7 +250,6 @@ const OwnerChat = () => {
   const selectedConversationIdRef = useRef(null);
   const didLoadRef = useRef(false);
 
-  const profileModalRef = useRef(null);
   const profileRequestRef = useRef(0);
 
   // ======================================================
@@ -340,7 +341,7 @@ const OwnerChat = () => {
       setProfileError(
         err.response?.data?.message ||
           err.message ||
-          "Unable to load farmer profile.",
+          "Unable to load farmer profile."
       );
     } finally {
       if (requestId === profileRequestRef.current) {
@@ -359,32 +360,11 @@ const OwnerChat = () => {
     setProfileConversation(null);
   };
 
-  useEffect(() => {
-    if (!profileOpen) return;
-
-    const handleOutsideClick = (event) => {
-      if (
-        profileModalRef.current &&
-        !profileModalRef.current.contains(event.target)
-      ) {
-        closeParticipantProfile();
-      }
-    };
-
-    const handleEscape = (event) => {
-      if (event.key === "Escape") {
-        closeParticipantProfile();
-      }
-    };
-
-    document.addEventListener("pointerdown", handleOutsideClick);
-    document.addEventListener("keydown", handleEscape);
-
-    return () => {
-      document.removeEventListener("pointerdown", handleOutsideClick);
-      document.removeEventListener("keydown", handleEscape);
-    };
-  }, [profileOpen]);
+  const retryParticipantProfile = () => {
+    if (profileConversation) {
+      openParticipantProfile(profileConversation);
+    }
+  };
 
   // ======================================================
   // TIME HELPERS
@@ -463,13 +443,13 @@ const OwnerChat = () => {
   const filteredConversations = conversations.filter((conversation) =>
     getParticipantName(conversation)
       .toLowerCase()
-      .includes(conversationSearch.trim().toLowerCase()),
+      .includes(conversationSearch.trim().toLowerCase())
   );
 
   const filteredMessages = messages.filter((item) =>
     (item.message || "")
       .toLowerCase()
-      .includes(messageSearch.trim().toLowerCase()),
+      .includes(messageSearch.trim().toLowerCase())
   );
 
   // ======================================================
@@ -495,12 +475,12 @@ const OwnerChat = () => {
           } catch (err) {
             console.error(
               `Unable to load preview for conversation ${conversation.id}:`,
-              err,
+              err
             );
 
             return [conversation.id, null];
           }
-        }),
+        })
       );
 
       setLastMessages(Object.fromEntries(previews));
@@ -565,8 +545,8 @@ const OwnerChat = () => {
       previous.map((item) =>
         Number(item.id) === Number(conversation.id)
           ? { ...item, unreadCount: 0 }
-          : item,
-      ),
+          : item
+      )
     );
 
     setSelectedConversation({
@@ -664,7 +644,7 @@ const OwnerChat = () => {
           .join(" ");
 
         setMessage((previous) =>
-          `${previous}${previous ? " " : ""}${transcript}`.slice(0, 2000),
+          `${previous}${previous ? " " : ""}${transcript}`.slice(0, 2000)
         );
       };
 
@@ -753,7 +733,7 @@ const OwnerChat = () => {
     const emoji = emojiData.emoji;
 
     setMessage((previous) =>
-      previous.length + emoji.length <= 2000 ? previous + emoji : previous,
+      previous.length + emoji.length <= 2000 ? previous + emoji : previous
     );
 
     setShowEmojiPicker(false);
@@ -805,20 +785,6 @@ const OwnerChat = () => {
       setSending(false);
     }
   };
-
-  // ======================================================
-  // PROFILE FIELD
-  // ======================================================
-
-  const renderProfileField = (label, value) => (
-    <div className="owner-chat-profile-field" key={label}>
-      <span className="owner-chat-profile-label">{label}</span>
-
-      <strong className="owner-chat-profile-value">
-        {value || "Not provided"}
-      </strong>
-    </div>
-  );
 
   if (!userId) return null;
 
@@ -909,9 +875,7 @@ const OwnerChat = () => {
             ) : (
               filteredConversations.map((conversation) => {
                 const participantName = getParticipantName(conversation);
-
                 const participantImage = getParticipantImage(conversation);
-
                 const unreadCount = getUnreadCount(conversation);
 
                 const isSelected =
@@ -1036,7 +1000,7 @@ const OwnerChat = () => {
                   onClick={() => openParticipantProfile(selectedConversation)}
                   title="View farmer profile"
                   aria-label={`View ${getParticipantName(
-                    selectedConversation,
+                    selectedConversation
                   )}'s profile`}
                 >
                   <ProfileAvatar
@@ -1279,103 +1243,18 @@ const OwnerChat = () => {
 
       {selectedConversation && <CallPanel call={call} />}
 
-      {/* FARMER PROFILE MODAL */}
+      {/* SHARED FARMER PROFILE MODAL */}
 
-      {profileOpen && (
-        <div className="owner-chat-profile-overlay">
-          <div
-            className="owner-chat-profile-modal"
-            ref={profileModalRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="owner-chat-profile-title"
-          >
-            <div className="owner-chat-profile-header">
-              <h3 id="owner-chat-profile-title">Farmer Profile</h3>
-
-              <button
-                type="button"
-                className="owner-chat-profile-close"
-                onClick={closeParticipantProfile}
-                aria-label="Close profile"
-                title="Close"
-              >
-                ✕
-              </button>
-            </div>
-
-            {profileLoading && (
-              <div className="owner-chat-profile-loading">
-                <div className="owner-chat-profile-spinner" />
-                <p>Loading farmer profile...</p>
-              </div>
-            )}
-
-            {!profileLoading && profileError && (
-              <div className="owner-chat-profile-error">
-                <span>⚠️</span>
-                <p>{profileError}</p>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (profileConversation) {
-                      openParticipantProfile(profileConversation);
-                    }
-                  }}
-                >
-                  Try Again
-                </button>
-              </div>
-            )}
-
-            {!profileLoading && !profileError && participantProfile && (
-              <div className="owner-chat-profile-content">
-                <div className="owner-chat-profile-photo-section">
-                  <ProfileAvatar
-                    name={participantProfile.fullName || "Farmer"}
-                    image={participantProfile.profileImage}
-                    className="owner-chat-profile-photo"
-                  />
-
-                  <h2>{participantProfile.fullName || "Farmer"}</h2>
-
-                  <span className="owner-chat-profile-role">
-                    {participantProfile.role || "FARMER"}
-                  </span>
-                </div>
-
-                <div className="owner-chat-profile-details">
-                  <h4>Contact Information</h4>
-
-                  {renderProfileField(
-                    "Mobile Number",
-                    participantProfile.mobile,
-                  )}
-
-                  {renderProfileField(
-                    "Email Address",
-                    participantProfile.email,
-                  )}
-
-                  <h4>Address Information</h4>
-
-                  {renderProfileField(
-                    "Village / Town",
-                    participantProfile.village,
-                  )}
-
-                  {renderProfileField("District", participantProfile.district)}
-
-                  {renderProfileField("State", participantProfile.state)}
-
-                  {renderProfileField("PIN Code", participantProfile.pincode)}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      <ParticipantProfileModal
+        open={profileOpen}
+        loading={profileLoading}
+        error={profileError}
+        profile={participantProfile}
+        onClose={closeParticipantProfile}
+        onRetry={retryParticipantProfile}
+        title="Farmer Profile"
+        roleLabel="FARMER"
+      />
     </div>
   );
 };

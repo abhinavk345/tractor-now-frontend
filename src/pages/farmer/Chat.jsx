@@ -4,6 +4,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import useWebRTCCall from "../../hooks/useWebRTCCall";
 import CallPanel from "../../components/chat/CallPanel.jsx";
 import EmojiPicker from "emoji-picker-react";
+import ParticipantProfileModal from "../../components/chat/ParticipantProfileModal";
 
 import {
   getOwnerProfile,
@@ -177,7 +178,6 @@ const Chat = () => {
   const [profileConversation, setProfileConversation] = useState(null);
 
   // Refs
-  const profileModalRef = useRef(null);
   const profileRequestRef = useRef(0);
   const fileInputRef = useRef(null);
   const messageInputRef = useRef(null);
@@ -236,7 +236,7 @@ const Chat = () => {
     );
   };
 
-  // Profile handler
+  // Open owner profile
   const openParticipantProfile = async (conversation) => {
     if (!conversation) return;
 
@@ -283,6 +283,7 @@ const Chat = () => {
     }
   };
 
+  // Close owner profile
   const closeProfile = () => {
     profileRequestRef.current += 1;
     setProfileOpen(false);
@@ -291,32 +292,6 @@ const Chat = () => {
     setParticipantProfile(null);
     setProfileConversation(null);
   };
-
-  // Close profile on outside click or Escape
-  useEffect(() => {
-    if (!profileOpen) return;
-
-    const handleOutsideClick = (event) => {
-      if (
-        profileModalRef.current &&
-        !profileModalRef.current.contains(event.target)
-      ) {
-        closeProfile();
-      }
-    };
-
-    const handleEscape = (event) => {
-      if (event.key === "Escape") closeProfile();
-    };
-
-    document.addEventListener("pointerdown", handleOutsideClick);
-    document.addEventListener("keydown", handleEscape);
-
-    return () => {
-      document.removeEventListener("pointerdown", handleOutsideClick);
-      document.removeEventListener("keydown", handleEscape);
-    };
-  }, [profileOpen]);
 
   // Sidebar resizing: mouse, pen and touch
   const startResizing = (event) => {
@@ -791,18 +766,6 @@ const Chat = () => {
     }
   };
 
-  // Profile field
-  const renderProfileField = (label, value) => {
-    if (!value) return null;
-
-    return (
-      <div className="chat-profile-field" key={label}>
-        <span>{label}</span>
-        <strong>{value}</strong>
-      </div>
-    );
-  };
-
   if (!userId) return null;
 
   return (
@@ -1273,107 +1236,21 @@ const Chat = () => {
 
       {selectedConversation && <CallPanel call={call} />}
 
-      {profileOpen && (
-        <div className="chat-profile-overlay">
-          <div
-            className="chat-profile-modal"
-            ref={profileModalRef}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="chat-profile-title"
-          >
-            <div className="chat-profile-header">
-              <h3 id="chat-profile-title">Owner Profile</h3>
-
-              <button
-                type="button"
-                onClick={closeProfile}
-                aria-label="Close profile"
-              >
-                ✕
-              </button>
-            </div>
-
-            {profileLoading && (
-              <div className="chat-profile-loading">
-                <div className="chat-profile-spinner" />
-                <p>Loading owner profile...</p>
-              </div>
-            )}
-
-            {!profileLoading && profileError && (
-              <div className="chat-profile-error">
-                <p>{profileError}</p>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (profileConversation) {
-                      openParticipantProfile(profileConversation);
-                    }
-                  }}
-                >
-                  Retry
-                </button>
-              </div>
-            )}
-
-            {!profileLoading &&
-              !profileError &&
-              participantProfile && (
-                <div className="chat-profile-content">
-                  <ProfileAvatar
-                    name={
-                      participantProfile.fullName ||
-                      getParticipantName(profileConversation)
-                    }
-                    image={
-                      participantProfile.profileImage ||
-                      getParticipantImage(profileConversation)
-                    }
-                    className="chat-profile-large-avatar"
-                  />
-
-                  <h3>
-                    {participantProfile.fullName ||
-                      getParticipantName(profileConversation)}
-                  </h3>
-
-                  <span className="chat-profile-role">
-                    {participantProfile.role || "EQUIPMENT OWNER"}
-                  </span>
-
-                  <div className="chat-profile-fields">
-                    {renderProfileField(
-                      "Mobile",
-                      participantProfile.mobile
-                    )}
-                    {renderProfileField(
-                      "Email",
-                      participantProfile.email
-                    )}
-                    {renderProfileField(
-                      "Village",
-                      participantProfile.village
-                    )}
-                    {renderProfileField(
-                      "District",
-                      participantProfile.district
-                    )}
-                    {renderProfileField(
-                      "State",
-                      participantProfile.state
-                    )}
-                    {renderProfileField(
-                      "PIN Code",
-                      participantProfile.pincode
-                    )}
-                  </div>
-                </div>
-              )}
-          </div>
-        </div>
-      )}
+      {/* Shared profile modal: same UI as Owner Chat */}
+      <ParticipantProfileModal
+        open={profileOpen}
+        loading={profileLoading}
+        error={profileError}
+        profile={participantProfile}
+        onClose={closeProfile}
+        onRetry={() => {
+          if (profileConversation) {
+            openParticipantProfile(profileConversation);
+          }
+        }}
+        title="Owner Profile"
+        roleLabel="OWNER"
+      />
     </div>
   );
 };
