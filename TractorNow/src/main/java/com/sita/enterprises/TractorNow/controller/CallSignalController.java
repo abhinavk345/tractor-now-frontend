@@ -13,6 +13,7 @@ import org.springframework.stereotype.Controller;
 import java.security.Principal;
 import java.util.Map;
 import java.util.Set;
+import com.sita.enterprises.TractorNow.repository.ConversationUserStateRepository;
 
 @Controller
 @RequiredArgsConstructor
@@ -20,6 +21,7 @@ public class CallSignalController {
 
     private final SimpMessagingTemplate messagingTemplate;
     private final ConversationRepository conversationRepository;
+    private final ConversationUserStateRepository conversationUserStateRepository;
 
     private static final Set<String> ALLOWED_TYPES = Set.of(
             "INVITE",
@@ -90,6 +92,15 @@ public class CallSignalController {
 
             throw new IllegalArgumentException(
                     "You are not a participant of this conversation"
+            );
+        }
+
+        if (conversationUserStateRepository
+                .existsByConversationIdAndBlockedTrue(
+                        request.getConversationId()
+                )) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Calls are unavailable because a participant has blocked the other"
             );
         }
 

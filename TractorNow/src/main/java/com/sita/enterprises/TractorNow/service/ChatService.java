@@ -36,4 +36,27 @@ public interface ChatService {
 
     Object markMessageRead(Long messageId, Long userId);
     public Object getMessages(Long conversationId);
+
+    Object clearConversation(Long conversationId, Long userId);
+
+    Object deleteConversation(Long conversationId, Long userId);
+
+    Object setConversationBlocked(
+            Long conversationId,
+            Long userId,
+            boolean blocked
+    );
+
+    Object setConversationPinned(
+            Long conversationId,
+            Long userId,
+            boolean pinned
+    );
+
+    Object setConversationMuted(
+            Long conversationId,
+            Long userId,
+            boolean muted
+    );
+
 }

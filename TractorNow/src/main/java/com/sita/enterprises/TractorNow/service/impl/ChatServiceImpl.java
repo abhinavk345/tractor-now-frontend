@@ -11,6 +11,8 @@ import com.sita.enterprises.TractorNow.repository.MessageRepository;
 import com.sita.enterprises.TractorNow.repository.UserRepository;
 import com.sita.enterprises.TractorNow.service.ChatAttachmentStorageService;
 import com.sita.enterprises.TractorNow.service.ChatService;
+import com.sita.enterprises.TractorNow.entity.ConversationUserState;
+import com.sita.enterprises.TractorNow.repository.ConversationUserStateRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -35,10 +37,167 @@ public class ChatServiceImpl implements ChatService {
     private final MessageRepository messageRepository;
     private final UserRepository userRepository;
     private final ChatAttachmentStorageService chatAttachmentStorageService;
+    private final ConversationUserStateRepository conversationUserStateRepository;
 
     // ==========================================
     // CREATE OR GET EXISTING CONVERSATION
     // ==========================================
+
+
+    private ConversationUserState getOrCreateConversationState(
+            Conversation conversation,
+            Long userId
+    ) {
+        return conversationUserStateRepository
+                .findByConversationIdAndUserId(
+                        conversation.getId(),
+                        userId
+                )
+                .orElseGet(() -> {
+                    User user = findUser(userId);
+
+                    ConversationUserState state =
+                            ConversationUserState.builder()
+                                    .conversation(conversation)
+                                    .user(user)
+                                    .build();
+
+                    return conversationUserStateRepository.save(state);
+                });
+    }
+
+    private Conversation getAuthorizedConversation(
+            Long conversationId,
+            Long userId
+    ) {
+        validateId(conversationId, "Conversation ID");
+        validateId(userId, "User ID");
+
+        Conversation conversation = conversationRepository
+                .findById(conversationId)
+                .orElseThrow(() ->
+                        new NoSuchElementException("Conversation not found"));
+
+        boolean participant =
+                conversation.getFarmer().getId().equals(userId)
+                        || conversation.getOwner().getId().equals(userId);
+
+        if (!participant) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "You are not a participant in this conversation"
+            );
+        }
+
+        return conversation;
+    }
+
+    private void ensureConversationNotBlocked(Long conversationId) {
+        if (conversationUserStateRepository
+                .existsByConversationIdAndBlockedTrue(conversationId)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "Messaging is unavailable because a participant has blocked the other"
+            );
+        }
+    }
+
+    @Override
+    public Object clearConversation(Long conversationId, Long userId) {
+
+        Conversation conversation =
+                getAuthorizedConversation(conversationId, userId);
+
+        ConversationUserState state =
+                getOrCreateConversationState(conversation, userId);
+
+        state.setClearedAt(LocalDateTime.now());
+
+        conversationUserStateRepository.save(state);
+
+        return Map.of(
+                "success", true,
+                "message", "Chat cleared for your account"
+        );
+    }
+
+    @Override
+    public Object deleteConversation(Long conversationId, Long userId) {
+
+        Conversation conversation =
+                getAuthorizedConversation(conversationId, userId);
+
+        ConversationUserState state =
+                getOrCreateConversationState(conversation, userId);
+
+        state.setHidden(true);
+
+        conversationUserStateRepository.save(state);
+
+        return Map.of(
+                "success", true,
+                "message", "Conversation removed from your list"
+        );
+    }
+
+    @Override
+    public Object setConversationBlocked(
+            Long conversationId,
+            Long userId,
+            boolean blocked
+    ) {
+        Conversation conversation =
+                getAuthorizedConversation(conversationId, userId);
+
+        ConversationUserState state =
+                getOrCreateConversationState(conversation, userId);
+
+        state.setBlocked(blocked);
+
+        conversationUserStateRepository.save(state);
+
+        return Map.of(
+                "success", true,
+                "blockedByMe", blocked
+        );
+    }
+
+    @Override
+    public Object setConversationPinned(
+            Long conversationId,
+            Long userId,
+            boolean pinned
+    ) {
+        Conversation conversation =
+                getAuthorizedConversation(conversationId, userId);
+
+        ConversationUserState state =
+                getOrCreateConversationState(conversation, userId);
+
+        state.setPinned(pinned);
+
+        conversationUserStateRepository.save(state);
+
+        return Map.of("success", true, "pinned", pinned);
+    }
+
+    @Override
+    public Object setConversationMuted(
+            Long conversationId,
+            Long userId,
+            boolean muted
+    ) {
+        Conversation conversation =
+                getAuthorizedConversation(conversationId, userId);
+
+        ConversationUserState state =
+                getOrCreateConversationState(conversation, userId);
+
+        state.setMuted(muted);
+
+        conversationUserStateRepository.save(state);
+
+        return Map.of("success", true, "muted", muted);
+    }
+
 
     @Override
     public Object createConversation(Long farmerId, Long ownerId) {
@@ -89,6 +248,7 @@ public class ChatServiceImpl implements ChatService {
     // GET ALL USER CONVERSATIONS
     // ==========================================
 
+
     @Override
     @Transactional(readOnly = true)
     public Object getConversations(Long userId) {
@@ -97,17 +257,10 @@ public class ChatServiceImpl implements ChatService {
 
         User user = findUser(userId);
 
-        System.out.println("========== CHAT DEBUG ==========");
-        System.out.println("Logged-in User ID: " + user.getId());
-        System.out.println("Logged-in User Name: " + user.getFullName());
-        System.out.println("Logged-in User Role: " + user.getRole());
-
         var conversations =
                 conversationRepository.findByFarmerIdOrOwnerId(
                         userId, userId
                 );
-
-        System.out.println("Conversations Found: " + conversations.size());
 
         conversations.forEach(conversation ->
                 System.out.println(
@@ -119,13 +272,54 @@ public class ChatServiceImpl implements ChatService {
                 )
         );
 
-        System.out.println("================================");
 
         return conversations.stream()
-                .map(conversation ->
-                        toConversationResponse(conversation, userId))
+                .filter(conversation ->
+                        conversationUserStateRepository
+                                .findByConversationIdAndUserId(
+                                        conversation.getId(),
+                                        userId
+                                )
+                                .map(state -> !state.isHidden())
+                                .orElse(true)
+                )
+                .map(conversation -> {
+                    Map<String, Object> response =
+                            toConversationResponse(conversation, userId);
+
+                    conversationUserStateRepository
+                            .findByConversationIdAndUserId(
+                                    conversation.getId(),
+                                    userId
+                            )
+                            .ifPresent(state -> {
+                                response.put("pinned", state.isPinned());
+                                response.put("muted", state.isMuted());
+                                response.put("blockedByMe", state.isBlocked());
+
+                                Long otherUserId =
+                                        conversation.getFarmer().getId().equals(userId)
+                                                ? conversation.getOwner().getId()
+                                                : conversation.getFarmer().getId();
+
+                                boolean blockedByOther =
+                                        conversationUserStateRepository
+                                                .findByConversationIdAndUserId(
+                                                        conversation.getId(),
+                                                        otherUserId
+                                                )
+                                                .map(ConversationUserState::isBlocked)
+                                                .orElse(false);
+
+                                response.put("blockedByOther", blockedByOther);
+
+                            });
+
+                    return response;
+                })
                 .toList();
     }
+
 
     // ==========================================
     // GET MESSAGES WITHOUT USER ID
@@ -160,13 +354,13 @@ public class ChatServiceImpl implements ChatService {
     // SEND MESSAGE
     // ==========================================
 
+
     @Override
     public Object sendMessage(
             Long conversationId,
             Long senderId,
             String message
     ) {
-
         validateId(conversationId, "Conversation ID");
         validateId(senderId, "Sender ID");
 
@@ -192,8 +386,6 @@ public class ChatServiceImpl implements ChatService {
                         )
                 );
 
-        User sender = findUser(senderId);
-
         boolean isFarmer =
                 conversation.getFarmer().getId().equals(senderId);
 
@@ -205,6 +397,13 @@ public class ChatServiceImpl implements ChatService {
                     "User is not part of this conversation"
             );
         }
+
+        ensureConversationNotBlocked(conversationId);
+
+        User sender = findUser(senderId);
+
+        // Restore conversation visibility for both participants.
+        restoreConversationVisibility(conversation, senderId);
 
         LocalDateTime now = LocalDateTime.now();
 
@@ -224,9 +423,11 @@ public class ChatServiceImpl implements ChatService {
         return toMessageResponse(savedMessage);
     }
 
+
     // ==========================================
     // SEND ATTACHMENT
     // ==========================================
+
 
     @Override
     public Object sendAttachment(
@@ -235,7 +436,6 @@ public class ChatServiceImpl implements ChatService {
             String message,
             MultipartFile file
     ) {
-
         validateId(conversationId, "Conversation ID");
         validateId(senderId, "Sender ID");
 
@@ -263,8 +463,6 @@ public class ChatServiceImpl implements ChatService {
                         )
                 );
 
-        User sender = findUser(senderId);
-
         boolean isFarmer =
                 conversation.getFarmer().getId().equals(senderId);
 
@@ -277,11 +475,18 @@ public class ChatServiceImpl implements ChatService {
             );
         }
 
+        ensureConversationNotBlocked(conversationId);
+
+        User sender = findUser(senderId);
+
         String attachmentUrl = null;
 
         if (file != null && !file.isEmpty()) {
             attachmentUrl = chatAttachmentStorageService.store(file);
         }
+
+        // Restore conversation visibility for both participants.
+        restoreConversationVisibility(conversation, senderId);
 
         LocalDateTime now = LocalDateTime.now();
 
@@ -306,6 +511,7 @@ public class ChatServiceImpl implements ChatService {
         return toMessageResponse(savedMessage);
     }
 
+
     // ==========================================
     // GET MESSAGES WITH USER ID
     // MARK INCOMING MESSAGES AS READ
@@ -317,6 +523,7 @@ public class ChatServiceImpl implements ChatService {
         validateId(conversationId, "Conversation ID");
         validateId(userId, "User ID");
 
+
         Conversation conversation = conversationRepository
                 .findById(conversationId)
                 .orElseThrow(() ->
@@ -324,6 +531,10 @@ public class ChatServiceImpl implements ChatService {
                                 "Conversation not found"
                         )
                 );
+        LocalDateTime clearedAt = conversationUserStateRepository
+                .findByConversationIdAndUserId(conversationId, userId)
+                .map(ConversationUserState::getClearedAt)
+                .orElse(null);
 
         boolean participant =
                 conversation.getFarmer().getId().equals(userId)
@@ -362,6 +573,7 @@ public class ChatServiceImpl implements ChatService {
                 .filter(message ->
                         !message.isDeletedForEveryone()
                                 && !message.getHiddenForUserIds().contains(userId)
+                                && (clearedAt == null || message.getCreatedAt().isAfter(clearedAt))
                 )
                 .map(this::toMessageResponse)
                 .collect(Collectors.toList());
@@ -630,4 +842,28 @@ public class ChatServiceImpl implements ChatService {
 
         return response;
     }
+
+
+    private void restoreConversationVisibility(
+            Conversation conversation,
+            Long senderId
+    ) {
+        Long farmerId = conversation.getFarmer().getId();
+        Long ownerId = conversation.getOwner().getId();
+
+        // Restore visibility for both participants.
+        ConversationUserState farmerState =
+                getOrCreateConversationState(conversation, farmerId);
+
+        ConversationUserState ownerState =
+                getOrCreateConversationState(conversation, ownerId);
+
+        farmerState.setHidden(false);
+        ownerState.setHidden(false);
+
+        conversationUserStateRepository.saveAll(
+                List.of(farmerState, ownerState)
+        );
+    }
+
 }

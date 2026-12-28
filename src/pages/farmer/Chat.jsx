@@ -1,10 +1,12 @@
 
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+
 import useWebRTCCall from "../../hooks/useWebRTCCall";
 import CallPanel from "../../components/chat/CallPanel.jsx";
 import EmojiPicker from "emoji-picker-react";
 import ParticipantProfileModal from "../../components/chat/ParticipantProfileModal";
+import ConversationContextMenu from "../../components/chat/ConversationContextMenu";
 
 import {
   getOwnerProfile,
@@ -12,7 +14,15 @@ import {
   getMessages,
   sendMessage,
   sendAttachment,
+  deleteMessages,
+  clearConversation,
+  deleteConversation,
+  setConversationBlocked,
+  setConversationPinned,
+  setConversationMuted,
 } from "../../services/ChatService";
+
+import Swal from "sweetalert2";
 
 import "./Chat.css";
 
@@ -172,6 +182,19 @@ const Chat = () => {
   const [isListening, setIsListening] = useState(false);
 
   // =========================================
+  // MESSAGE SELECTION
+  // =========================================
+
+  const [selectedMessageIds, setSelectedMessageIds] = useState([]);
+  const [deletingMessages, setDeletingMessages] = useState(false);
+
+  // =========================================
+  // CONTEXT MENU
+  // =========================================
+
+  const [contextMenu, setContextMenu] = useState(null);
+
+  // =========================================
   // RESPONSIVE SIDEBAR
   // =========================================
 
@@ -200,9 +223,6 @@ const Chat = () => {
   const emojiPickerRef = useRef(null);
   const recognitionRef = useRef(null);
 
-  // IMPORTANT:
-  // Scroll only the messages container.
-  // Do not use scrollIntoView(), because it can scroll the whole page.
   const chatMessagesRef = useRef(null);
 
   const openedInitialConversationRef = useRef(null);
@@ -326,6 +346,345 @@ const Chat = () => {
   };
 
   // =========================================
+  // CONVERSATION CONTEXT MENU
+  // =========================================
+
+  const openConversationContextMenu = (event, conversation) => {
+    event.preventDefault();
+    event.stopPropagation();
+
+    setContextMenu({
+      conversation,
+      x: event.clientX,
+      y: event.clientY,
+    });
+  };
+
+  const closeConversationContextMenu = () => {
+    setContextMenu(null);
+  };
+
+  // =========================================
+  // MESSAGE SELECTION
+  // =========================================
+
+ 
+const toggleMessageSelection = (messageId) => {
+  const normalizedId = String(messageId);
+
+  setSelectedMessageIds((previous) =>
+    previous.some((id) => String(id) === normalizedId)
+      ? previous.filter((id) => String(id) !== normalizedId)
+      : [...previous, messageId]
+  );
+};
+
+
+  const clearMessageSelection = () => {
+    setSelectedMessageIds([]);
+  };
+
+  const selectAllMessages = () => {
+    setSelectedMessageIds((previous) => {
+      const visibleIds = filteredMessages.map((item) => item.id);
+      const allSelected =
+        visibleIds.length > 0 &&
+        visibleIds.every((id) => previous.includes(id));
+
+      if (allSelected) {
+        return previous.filter((id) => !visibleIds.includes(id));
+      }
+
+      return [
+        ...new Set([...previous, ...visibleIds]),
+      ];
+    });
+  };
+
+  // =========================================
+  // DELETE SELECTED MESSAGES
+  // =========================================
+
+  const handleDeleteSelectedMessages = async (deleteForEveryone) => {
+    if (
+      !selectedConversation ||
+      selectedMessageIds.length === 0 ||
+      deletingMessages
+    ) {
+      return;
+    }
+
+    const conversationId = selectedConversation.id;
+
+    const selectedMessages = messages.filter((item) =>
+      selectedMessageIds.includes(item.id)
+    );
+
+    if (!selectedMessages.length) {
+      clearMessageSelection();
+      return;
+    }
+
+    if (
+      deleteForEveryone &&
+      selectedMessages.some(
+        (item) => Number(item.senderId) !== Number(userId)
+      )
+    ) {
+      window.alert(
+        "You can delete only your own messages for everyone. Select only messages sent by you."
+      );
+      return;
+    }
+
+    const actionText = deleteForEveryone
+      ? "delete these messages for everyone"
+      : "delete these messages only for you";
+
+    const confirmed = window.confirm(
+      `Are you sure you want to ${actionText}? This action cannot be undone.`
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setDeletingMessages(true);
+      setError("");
+
+      const messageIds = selectedMessages.map((item) => item.id);
+
+      await deleteMessages(
+        conversationId,
+        messageIds,
+        deleteForEveryone
+      );
+
+      // Update the visible message list.
+      setMessages((previous) =>
+        previous.filter((item) => !messageIds.includes(item.id))
+      );
+
+      clearMessageSelection();
+
+      // Calculate preview from messages remaining in this conversation.
+      const remainingMessages = messages.filter(
+        (item) => !messageIds.includes(item.id)
+      );
+
+      setLastMessages((previous) => ({
+        ...previous,
+        [conversationId]: findLatestMessage(remainingMessages),
+      }));
+
+      // Refresh conversation list and latest previews.
+      await loadConversations();
+    } catch (err) {
+      console.error("Delete selected messages error:", err);
+
+      setError(
+        err.response?.data?.message ||
+          "Unable to delete selected messages."
+      );
+    } finally {
+      setDeletingMessages(false);
+    }
+  };
+
+  // =========================================
+  // CLEAR CONVERSATION
+  // =========================================
+
+ const handleClearConversation = async (conversation) => {
+  const result = await Swal.fire({
+    title: "Clear conversation?",
+    text: "All messages in this conversation will be cleared for you.",
+    icon: "warning",
+    showCancelButton: true,
+    confirmButtonText: "Yes, clear it",
+    cancelButtonText: "Cancel",
+    confirmButtonColor: "#d33",
+    reverseButtons: true,
+  });
+
+  if (!result.isConfirmed) return;
+
+  try {
+    await clearConversation(conversation.id);
+
+    await Swal.fire({
+      title: "Cleared!",
+      text: "Conversation cleared successfully.",
+      icon: "success",
+      timer: 1800,
+      showConfirmButton: false,
+    });
+
+    await loadConversations();
+  } catch (error) {
+    Swal.fire({
+      title: "Error",
+      text: error.response?.data?.message || "Unable to clear conversation.",
+      icon: "error",
+    });
+  }
+};
+  // =========================================
+  // DELETE CONVERSATION
+  // =========================================
+
+ const handleDeleteConversation = async (conversation) => {
+  const result = await Swal.fire({
+    title: "Delete conversation?",
+    text: "This conversation will be removed from your chat list. This action cannot be undone.",
+    icon: "warning",
+    showCancelButton: true,
+    confirmButtonText: "Delete",
+    cancelButtonText: "Cancel",
+    confirmButtonColor: "#d33",
+    reverseButtons: true,
+  });
+
+  if (!result.isConfirmed) return;
+
+  try {
+    await deleteConversation(conversation.id);
+
+    await Swal.fire({
+      title: "Deleted!",
+      text: "Conversation deleted successfully.",
+      icon: "success",
+      timer: 1800,
+      showConfirmButton: false,
+    });
+
+    await loadConversations();
+  } catch (error) {
+    Swal.fire({
+      title: "Error",
+      text: error.response?.data?.message || "Unable to delete conversation.",
+      icon: "error",
+    });
+  }
+};
+  // =========================================
+  // PIN / UNPIN CONVERSATION
+  // =========================================
+
+  const handleTogglePin = async (conversation) => {
+    if (!conversation) return;
+
+    const nextPinned = !Boolean(conversation.pinned);
+
+    try {
+      await setConversationPinned(conversation.id, nextPinned);
+
+      setConversations((previous) =>
+        previous.map((item) =>
+          Number(item.id) === Number(conversation.id)
+            ? { ...item, pinned: nextPinned }
+            : item
+        )
+      );
+
+      setSelectedConversation((previous) =>
+        previous && Number(previous.id) === Number(conversation.id)
+          ? { ...previous, pinned: nextPinned }
+          : previous
+      );
+
+      setContextMenu(null);
+    } catch (err) {
+      console.error("Pin conversation error:", err);
+
+      setError(
+        err.response?.data?.message ||
+          "Unable to update pin status."
+      );
+    }
+  };
+
+  // =========================================
+  // MUTE / UNMUTE CONVERSATION
+  // =========================================
+
+  const handleToggleMute = async (conversation) => {
+    if (!conversation) return;
+
+    const nextMuted = !Boolean(conversation.muted);
+
+    try {
+      await setConversationMuted(conversation.id, nextMuted);
+
+      setConversations((previous) =>
+        previous.map((item) =>
+          Number(item.id) === Number(conversation.id)
+            ? { ...item, muted: nextMuted }
+            : item
+        )
+      );
+
+      setSelectedConversation((previous) =>
+        previous && Number(previous.id) === Number(conversation.id)
+          ? { ...previous, muted: nextMuted }
+          : previous
+      );
+
+      setContextMenu(null);
+    } catch (err) {
+      console.error("Mute conversation error:", err);
+
+      setError(
+        err.response?.data?.message ||
+          "Unable to update mute status."
+      );
+    }
+  };
+
+  // =========================================
+  // BLOCK / UNBLOCK USER
+  // =========================================
+
+ const handleToggleBlock = async (conversation) => {
+  const currentlyBlocked = Boolean(conversation.blockedByMe);
+  const action = currentlyBlocked ? "unblock" : "block";
+
+  const result = await Swal.fire({
+    title: `${currentlyBlocked ? "Unblock" : "Block"} user?`,
+    text: currentlyBlocked
+      ? "This user will be able to contact you again."
+      : "Are you sure you want to block this user?",
+    icon: "warning",
+    showCancelButton: true,
+    confirmButtonText: currentlyBlocked ? "Yes, unblock" : "Yes, block",
+    cancelButtonText: "Cancel",
+    confirmButtonColor: currentlyBlocked ? "#3085d6" : "#d33",
+    reverseButtons: true,
+  });
+
+  if (!result.isConfirmed) return;
+
+  try {
+    await setConversationBlocked(conversation.id, !currentlyBlocked);
+
+    await Swal.fire({
+      title: "Success!",
+      text: `User ${action}ed successfully.`,
+      icon: "success",
+      timer: 1800,
+      showConfirmButton: false,
+    });
+
+    await loadConversations();
+  } catch (error) {
+    Swal.fire({
+      title: "Error",
+      text: error.response?.data?.message || `Unable to ${action} user.`,
+      icon: "error",
+    });
+  }
+};
+
+  // =========================================
   // SIDEBAR RESIZING
   // =========================================
 
@@ -428,17 +787,33 @@ const Chat = () => {
   // SEARCH
   // =========================================
 
-  const filteredConversations = conversations.filter((conversation) =>
-    getParticipantName(conversation)
-      .toLowerCase()
-      .includes(conversationSearch.trim().toLowerCase())
-  );
+  const filteredConversations = conversations
+    .filter((conversation) =>
+      getParticipantName(conversation)
+        .toLowerCase()
+        .includes(conversationSearch.trim().toLowerCase())
+    )
+    .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
 
   const filteredMessages = messages.filter((item) =>
     (item.message || "")
       .toLowerCase()
       .includes(messageSearch.trim().toLowerCase())
   );
+
+  const selectedVisibleMessageCount = filteredMessages.filter((item) =>
+    selectedMessageIds.includes(item.id)
+  ).length;
+
+  const allVisibleMessagesSelected =
+    filteredMessages.length > 0 &&
+    selectedVisibleMessageCount === filteredMessages.length;
+
+  const canDeleteForEveryone =
+    selectedMessageIds.length > 0 &&
+    messages
+      .filter((item) => selectedMessageIds.includes(item.id))
+      .every((item) => Number(item.senderId) === Number(userId));
 
   // =========================================
   // FIND LATEST MESSAGE
@@ -553,9 +928,11 @@ const Chat = () => {
   // =========================================
 
   const openConversation = (conversation) => {
+    closeConversationContextMenu();
+    clearMessageSelection();
+
     selectedConversationIdRef.current = conversation.id;
 
-    // Reset the previous message scroll position.
     if (chatMessagesRef.current) {
       chatMessagesRef.current.scrollTop = 0;
     }
@@ -600,6 +977,8 @@ const Chat = () => {
     setShowEmojiPicker(false);
     setSelectedFile(null);
     setError("");
+    setContextMenu(null);
+    clearMessageSelection();
 
     if (fileInputRef.current) {
       fileInputRef.current.value = "";
@@ -648,7 +1027,7 @@ const Chat = () => {
   }, [initialConversationId, conversations]);
 
   // =========================================
-  // AUTO SCROLL - IMPORTANT FIX
+  // AUTO SCROLL
   // =========================================
 
   useEffect(() => {
@@ -656,8 +1035,6 @@ const Chat = () => {
 
     if (!container) return;
 
-    // Scroll only the message container.
-    // This prevents the browser page from moving.
     container.scrollTop = container.scrollHeight;
   }, [messages, messagesLoading]);
 
@@ -817,6 +1194,11 @@ const Chat = () => {
       return;
     }
 
+    if (selectedConversation.blocked) {
+      setError("You cannot send messages while this user is blocked.");
+      return;
+    }
+
     try {
       setSending(true);
       setError("");
@@ -896,9 +1278,7 @@ const Chat = () => {
           "--chat-sidebar-width": `${sidebarWidth}px`,
         }}
       >
-        {/* =========================================
-            SIDEBAR
-        ========================================= */}
+        {/* SIDEBAR */}
 
         <aside className="chat-sidebar">
           <div className="chat-sidebar-heading">
@@ -971,6 +1351,9 @@ const Chat = () => {
                     role="button"
                     tabIndex={0}
                     onClick={() => openConversation(conversation)}
+                    onContextMenu={(event) =>
+                      openConversationContextMenu(event, conversation)
+                    }
                     onKeyDown={(event) => {
                       if (
                         event.target === event.currentTarget &&
@@ -1007,6 +1390,21 @@ const Chat = () => {
                         <small className="conversation-time">
                           {getConversationTime(conversation)}
                         </small>
+
+                        <button
+                          type="button"
+                          className="conversation-menu-trigger"
+                          title="Conversation options"
+                          aria-label={`Options for ${participantName}`}
+                          onClick={(event) =>
+                            openConversationContextMenu(
+                              event,
+                              conversation
+                            )
+                          }
+                        >
+                          ⋮
+                        </button>
                       </div>
 
                       <div className="conversation-bottom">
@@ -1015,6 +1413,12 @@ const Chat = () => {
                           title={getLastMessagePreview(conversation)}
                         >
                           {getLastMessagePreview(conversation)}
+                        </span>
+
+                        <span className="conversation-status-icons">
+                          {conversation.pinned && <span title="Pinned">📌</span>}
+                          {conversation.muted && <span title="Muted">🔕</span>}
+                          {conversation.blocked && <span title="Blocked">🚫</span>}
                         </span>
 
                         {unreadCount > 0 && (
@@ -1034,9 +1438,7 @@ const Chat = () => {
           </div>
         </aside>
 
-        {/* =========================================
-            SIDEBAR RESIZER
-        ========================================= */}
+        {/* SIDEBAR RESIZER */}
 
         <div
           className="chat-resizer"
@@ -1057,23 +1459,20 @@ const Chat = () => {
           }}
         />
 
-        {/* =========================================
-            CHAT WINDOW
-        ========================================= */}
+        {/* CHAT WINDOW */}
 
         <section className="chat-window">
           {selectedConversation ? (
             <>
-              {/* Conversation header */}
-
               <div className="chat-conversation-header">
                 <button
-  type="button"
-  className="chat-back-button"
-  onClick={backToConversations}
->
-  <span aria-hidden="true">&lt;</span>
-</button>
+                  type="button"
+                  className="chat-back-button"
+                  onClick={backToConversations}
+                  aria-label="Back to conversations"
+                >
+                  <span aria-hidden="true">&lt;</span>
+                </button>
 
                 <button
                   type="button"
@@ -1094,7 +1493,11 @@ const Chat = () => {
                   <h3>
                     {getParticipantName(selectedConversation)}
                   </h3>
-                  <small>Equipment Owner</small>
+                  <small>
+                    {selectedConversation.blocked
+                      ? "Blocked"
+                      : "Equipment Owner"}
+                  </small>
                 </div>
 
                 <div className="chat-header-tools">
@@ -1115,7 +1518,8 @@ const Chat = () => {
                     onClick={() => call.startCall("audio")}
                     disabled={
                       !call.connected ||
-                      call.callState !== "idle"
+                      call.callState !== "idle" ||
+                      selectedConversation.blocked
                     }
                     title="Audio Call"
                   >
@@ -1128,7 +1532,8 @@ const Chat = () => {
                     onClick={() => call.startCall("video")}
                     disabled={
                       !call.connected ||
-                      call.callState !== "idle"
+                      call.callState !== "idle" ||
+                      selectedConversation.blocked
                     }
                     title="Video Call"
                   >
@@ -1137,10 +1542,62 @@ const Chat = () => {
                 </div>
               </div>
 
-              {/* =========================================
-                  MESSAGE LIST
-                  IMPORTANT: ref is attached here.
-              ========================================= */}
+              {/* MESSAGE SELECTION TOOLBAR */}
+
+              {selectedMessageIds.length > 0 && (
+                <div className="chat-selection-toolbar">
+                  <span>
+                    {selectedMessageIds.length} selected
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={selectAllMessages}
+                    disabled={deletingMessages}
+                  >
+                    {allVisibleMessagesSelected
+                      ? "Deselect visible"
+                      : "Select all"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleDeleteSelectedMessages(false)
+                    }
+                    disabled={deletingMessages}
+                  >
+                    {deletingMessages ? "Deleting..." : "Delete for me"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleDeleteSelectedMessages(true)
+                    }
+                    disabled={
+                      deletingMessages || !canDeleteForEveryone
+                    }
+                    title={
+                      !canDeleteForEveryone
+                        ? "Select only your own messages"
+                        : "Delete selected messages for everyone"
+                    }
+                  >
+                    Delete for everyone
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={clearMessageSelection}
+                    disabled={deletingMessages}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
+
+              {/* MESSAGE LIST */}
 
               <div
                 className="chat-messages"
@@ -1163,13 +1620,34 @@ const Chat = () => {
                     const isMine =
                       Number(item.senderId) === Number(userId);
 
+                    const isSelected =
+                      selectedMessageIds.includes(item.id);
+
                     return (
                       <div
                         key={item.id}
                         className={`message-row ${
                           isMine ? "mine" : "theirs"
-                        }`}
+                        } ${isSelected ? "message-selected" : ""}`}
+                        onContextMenu={(event) => {
+                          event.preventDefault();
+                          toggleMessageSelection(item.id);
+                        }}
                       >
+                        <label
+                          className="message-select-checkbox"
+                          title="Select message"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={isSelected}
+                            onChange={() =>
+                              toggleMessageSelection(item.id)
+                            }
+                            aria-label="Select message"
+                          />
+                        </label>
+
                         <div className="message-bubble">
                           {item.message && <p>{item.message}</p>}
 
@@ -1196,10 +1674,7 @@ const Chat = () => {
                 )}
               </div>
 
-              {/* =========================================
-                  MESSAGE COMPOSER
-                  Stays outside the scrolling message list.
-              ========================================= */}
+              {/* MESSAGE COMPOSER */}
 
               <form
                 className="chat-input-area"
@@ -1219,6 +1694,13 @@ const Chat = () => {
                   </div>
                 )}
 
+                {selectedConversation.blocked && (
+                  <div className="chat-blocked-notice" role="status">
+                    This conversation is blocked. Unblock the user to send
+                    messages.
+                  </div>
+                )}
+
                 <div className="chat-message-composer">
                   <div
                     className="chat-input-wrapper"
@@ -1231,9 +1713,13 @@ const Chat = () => {
                       onChange={(event) =>
                         setMessage(event.target.value)
                       }
-                      placeholder="Type your message..."
+                      placeholder={
+                        selectedConversation.blocked
+                          ? "Unblock user to send a message"
+                          : "Type your message..."
+                      }
                       maxLength={2000}
-                      disabled={sending}
+                      disabled={sending || selectedConversation.blocked}
                       aria-label="Message"
                     />
 
@@ -1243,7 +1729,7 @@ const Chat = () => {
                       onClick={() =>
                         setShowEmojiPicker((previous) => !previous)
                       }
-                      disabled={sending}
+                      disabled={sending || selectedConversation.blocked}
                       title="Choose emoji"
                       aria-label="Choose emoji"
                       aria-expanded={showEmojiPicker}
@@ -1268,7 +1754,11 @@ const Chat = () => {
                       setSpeechLanguage(event.target.value)
                     }
                     className="chat-language-select"
-                    disabled={sending || isListening}
+                    disabled={
+                      sending ||
+                      isListening ||
+                      selectedConversation.blocked
+                    }
                     aria-label="Speech language"
                     title="Speech language"
                   >
@@ -1291,7 +1781,7 @@ const Chat = () => {
                     type="file"
                     accept="image/*,audio/*,video/*"
                     onChange={handleFileSelection}
-                    disabled={sending}
+                    disabled={sending || selectedConversation.blocked}
                     hidden
                   />
 
@@ -1305,7 +1795,7 @@ const Chat = () => {
                     className={`chat-circle-button ${
                       isListening ? "listening" : ""
                     }`}
-                    disabled={sending}
+                    disabled={sending || selectedConversation.blocked}
                     title={
                       isListening
                         ? "Stop voice typing"
@@ -1325,7 +1815,8 @@ const Chat = () => {
                     className="chat-send-button"
                     disabled={
                       (!message.trim() && !selectedFile) ||
-                      sending
+                      sending ||
+                      selectedConversation.blocked
                     }
                     title="Send message"
                     aria-label="Send message"
@@ -1347,9 +1838,7 @@ const Chat = () => {
         </section>
       </main>
 
-      {/* =========================================
-          ERROR MESSAGE
-      ========================================= */}
+      {/* ERROR MESSAGE */}
 
       {error && (
         <div className="chat-error" role="alert">
@@ -1364,15 +1853,42 @@ const Chat = () => {
         </div>
       )}
 
-      {/* =========================================
-          WEBRTC CALL PANEL
-      ========================================= */}
+      {/* CONTEXT MENU */}
+
+      {contextMenu && (
+        <ConversationContextMenu
+          conversation={contextMenu.conversation}
+          x={contextMenu.x}
+          y={contextMenu.y}
+          onClose={closeConversationContextMenu}
+          onViewProfile={() => {
+            const conversation = contextMenu.conversation;
+            closeConversationContextMenu();
+            openParticipantProfile(conversation);
+          }}
+          onClear={() =>
+            handleClearConversation(contextMenu.conversation)
+          }
+          onDelete={() =>
+            handleDeleteConversation(contextMenu.conversation)
+          }
+          onBlock={() =>
+            handleToggleBlock(contextMenu.conversation)
+          }
+          onPin={() =>
+            handleTogglePin(contextMenu.conversation)
+          }
+          onMute={() =>
+            handleToggleMute(contextMenu.conversation)
+          }
+        />
+      )}
+
+      {/* WEBRTC CALL PANEL */}
 
       {selectedConversation && <CallPanel call={call} />}
 
-      {/* =========================================
-          PARTICIPANT PROFILE MODAL
-      ========================================= */}
+      {/* PARTICIPANT PROFILE MODAL */}
 
       <ParticipantProfileModal
         open={profileOpen}

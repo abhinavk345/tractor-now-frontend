@@ -1,0 +1,97 @@
+
+.conversation-context-menu {
+  position: fixed;
+  z-index: 99999;
+  width: 216px;
+  padding: 7px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  animation: conversationMenuIn 120ms ease-out;
+}
+
+.conversation-context-menu button {
+  width: 100%;
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #273244;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.conversation-context-menu button:hover {
+  background: #f1f5f9;
+}
+
+.conversation-context-menu button:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 1px;
+}
+
+.conversation-context-menu button span {
+  width: 19px;
+  text-align: center;
+}
+
+.conversation-context-divider {
+  height: 1px;
+  background: #e5e7eb;
+  margin: 4px 2px;
+}
+
+.conversation-context-menu .conversation-context-danger {
+  color: #dc2626;
+}
+
+.conversation-context-menu .conversation-context-danger:hover {
+  background: #fef2f2;
+}
+
+@keyframes conversationMenuIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (max-width: 600px) {
+  .conversation-context-menu {
+    width: 224px;
+    padding: 8px;
+  }
+
+  .conversation-context-menu button {
+    min-height: 44px;
+    font-size: 14px;
+  }
+}
+.conversation-context-menu {
+  position: fixed !important;
+  z-index: 999999 !important;
+  width: 216px;
+  padding: 7px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  box-shadow: 0 12px 35px rgba(0, 0, 0, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}

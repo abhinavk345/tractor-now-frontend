@@ -150,3 +150,51 @@ export const deleteMessages = async (
 
   return response.data;
 };
+
+
+export const clearConversation = async (conversationId) => {
+  const response = await chatApi.put(
+    `/conversations/${conversationId}/clear`
+  );
+  return response.data;
+};
+
+export const deleteConversation = async (conversationId) => {
+  const response = await chatApi.delete(
+    `/conversations/${conversationId}`
+  );
+  return response.data;
+};
+
+export const setConversationBlocked = async (
+  conversationId,
+  blocked
+) => {
+  const response = await chatApi.put(
+    `/conversations/${conversationId}/block`,
+    { blocked }
+  );
+  return response.data;
+};
+
+export const setConversationPinned = async (
+  conversationId,
+  pinned
+) => {
+  const response = await chatApi.put(
+    `/conversations/${conversationId}/pin`,
+    { pinned }
+  );
+  return response.data;
+};
+
+export const setConversationMuted = async (
+  conversationId,
+  muted
+) => {
+  const response = await chatApi.put(
+    `/conversations/${conversationId}/mute`,
+    { muted }
+  );
+  return response.data;
+};

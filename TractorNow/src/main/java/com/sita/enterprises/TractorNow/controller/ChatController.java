@@ -195,4 +195,78 @@ public class ChatController {
                 )
         );
     }
+
+
+    @PutMapping("/conversations/{conversationId}/clear")
+    public ResponseEntity<?> clearConversation(
+            @PathVariable Long conversationId
+    ) {
+        return ResponseEntity.ok(
+                chatService.clearConversation(
+                        conversationId,
+                        getCurrentUserId()
+                )
+        );
+    }
+
+    @DeleteMapping("/conversations/{conversationId}")
+    public ResponseEntity<?> deleteConversation(
+            @PathVariable Long conversationId
+    ) {
+        return ResponseEntity.ok(
+                chatService.deleteConversation(
+                        conversationId,
+                        getCurrentUserId()
+                )
+        );
+    }
+
+    @PutMapping("/conversations/{conversationId}/block")
+    public ResponseEntity<?> blockConversation(
+            @PathVariable Long conversationId,
+            @RequestBody Map<String, Boolean> request
+    ) {
+        boolean blocked = Boolean.TRUE.equals(request.get("blocked"));
+
+        return ResponseEntity.ok(
+                chatService.setConversationBlocked(
+                        conversationId,
+                        getCurrentUserId(),
+                        blocked
+                )
+        );
+    }
+
+    @PutMapping("/conversations/{conversationId}/pin")
+    public ResponseEntity<?> pinConversation(
+            @PathVariable Long conversationId,
+            @RequestBody Map<String, Boolean> request
+    ) {
+        boolean pinned = Boolean.TRUE.equals(request.get("pinned"));
+
+        return ResponseEntity.ok(
+                chatService.setConversationPinned(
+                        conversationId,
+                        getCurrentUserId(),
+                        pinned
+                )
+        );
+    }
+
+    @PutMapping("/conversations/{conversationId}/mute")
+    public ResponseEntity<?> muteConversation(
+            @PathVariable Long conversationId,
+            @RequestBody Map<String, Boolean> request
+    ) {
+        boolean muted = Boolean.TRUE.equals(request.get("muted"));
+
+        return ResponseEntity.ok(
+                chatService.setConversationMuted(
+                        conversationId,
+                        getCurrentUserId(),
+                        muted
+                )
+        );
+    }
+
 }
