@@ -205,12 +205,27 @@ public class EquipmentController {
     public ResponseEntity<?> getMyEquipment(
             Authentication authentication) {
 
-        Long ownerId =
-                Long.valueOf(authentication.getName());
+        if (authentication == null ||
+                !authentication.isAuthenticated() ||
+                authentication.getName() == null) {
 
-        return ResponseEntity.ok(
-                equipmentService.getOwnerEquipment(ownerId)
-        );
+            return ResponseEntity
+                    .status(401)
+                    .body("Authentication required. Please login again.");
+        }
+
+        try {
+            Long ownerId = Long.valueOf(authentication.getName());
+
+            return ResponseEntity.ok(
+                    equipmentService.getOwnerEquipment(ownerId)
+            );
+
+        } catch (NumberFormatException ex) {
+            return ResponseEntity
+                    .status(401)
+                    .body("Invalid authenticated user.");
+        }
     }
 
     // -----------------------------------------

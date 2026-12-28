@@ -1,9 +1,8 @@
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { useLanguage } from "../../context/LanguageContext";
 import useWebRTCCall from "../../hooks/useWebRTCCall";
 import CallPanel from "../../components/chat/CallPanel.jsx";
-
+import EmojiPicker from "emoji-picker-react";
 import {
   getConversations,
   getMessages,
@@ -32,7 +31,6 @@ const AttachmentPreview = ({ attachmentUrl }) => {
   if (!attachmentUrl) return null;
 
   const url = getAttachmentUrl(attachmentUrl);
-
   let extension = "";
 
   try {
@@ -89,17 +87,20 @@ const AttachmentPreview = ({ attachmentUrl }) => {
 
 const Chat = () => {
   const navigate = useNavigate();
-  const { t } = useLanguage();
-
   const [searchParams] = useSearchParams();
   const initialConversationId = searchParams.get("conversationId");
 
-  const user = JSON.parse(localStorage.getItem("user") || "{}");
+  let user = {};
+  try {
+    user = JSON.parse(localStorage.getItem("user") || "{}");
+  } catch {
+    user = {};
+  }
+
   const userId = user.id;
 
   const [conversations, setConversations] = useState([]);
   const [selectedConversation, setSelectedConversation] = useState(null);
-
   const [messages, setMessages] = useState([]);
   const [message, setMessage] = useState("");
 
@@ -108,13 +109,18 @@ const Chat = () => {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
 
-  const [selectedFile, setSelectedFile] = useState(null);
-  const fileInputRef = useRef(null);
+  const [conversationSearch, setConversationSearch] = useState("");
+  const [messageSearch, setMessageSearch] = useState("");
+  const [showEmojiPicker, setShowEmojiPicker] = useState(false);
 
+  const [selectedFile, setSelectedFile] = useState(null);
   const [speechLanguage, setSpeechLanguage] = useState("en-IN");
   const [isListening, setIsListening] = useState(false);
-  const recognitionRef = useRef(null);
 
+  const fileInputRef = useRef(null);
+  const messageInputRef = useRef(null);
+  const emojiPickerRef = useRef(null);
+  const recognitionRef = useRef(null);
   const messagesEndRef = useRef(null);
   const openedInitialConversationRef = useRef(null);
   const didLoadConversationsRef = useRef(false);
@@ -123,7 +129,45 @@ const Chat = () => {
   const call = useWebRTCCall({
     conversationId: selectedConversation?.id,
   });
-  // Load conversations
+
+  // Determine the other participant.
+  const getParticipantName = (conversation) => {
+    if (Number(conversation.farmerId) === Number(userId)) {
+      return (
+        conversation.ownerName ||
+        conversation.owner?.fullName ||
+        "Equipment Owner"
+      );
+    }
+
+    return conversation.farmerName || conversation.farmer?.fullName || "Farmer";
+  };
+
+  const formatTime = (date) => {
+    if (!date) return "";
+
+    const parsedDate = new Date(date);
+    if (Number.isNaN(parsedDate.getTime())) return "";
+
+    return parsedDate.toLocaleTimeString([], {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  };
+
+  const filteredConversations = conversations.filter((conversation) =>
+    getParticipantName(conversation)
+      .toLowerCase()
+      .includes(conversationSearch.trim().toLowerCase()),
+  );
+
+  // Search currently loaded messages for the selected conversation.
+  const filteredMessages = messages.filter((item) =>
+    (item.message || "")
+      .toLowerCase()
+      .includes(messageSearch.trim().toLowerCase()),
+  );
+
   const loadConversations = async () => {
     try {
       const data = await getConversations();
@@ -136,12 +180,9 @@ const Chat = () => {
     }
   };
 
-  // Load messages
   const loadMessages = async (conversationId, showLoader = false) => {
     try {
-      if (showLoader) {
-        setMessagesLoading(true);
-      }
+      if (showLoader) setMessagesLoading(true);
 
       const data = await getMessages(conversationId);
 
@@ -160,7 +201,6 @@ const Chat = () => {
     }
   };
 
-  // Select conversation
   const openConversation = (conversation) => {
     selectedConversationIdRef.current = conversation.id;
 
@@ -176,16 +216,15 @@ const Chat = () => {
     setMessages([]);
     setSelectedFile(null);
     setMessage("");
+    setMessageSearch("");
+    setShowEmojiPicker(false);
     setError("");
 
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
+    if (fileInputRef.current) fileInputRef.current.value = "";
 
     loadMessages(conversation.id, true);
   };
 
-  // Initial authentication and conversation loading
   useEffect(() => {
     if (!userId) {
       navigate("/login", { replace: true });
@@ -196,17 +235,12 @@ const Chat = () => {
       didLoadConversationsRef.current = true;
       loadConversations();
     }
-  }, [userId]);
+  }, [userId, navigate]);
 
-  // Automatically open conversation from URL
   useEffect(() => {
-    if (!initialConversationId || conversations.length === 0) {
-      return;
-    }
+    if (!initialConversationId || conversations.length === 0) return;
 
-    if (openedInitialConversationRef.current === initialConversationId) {
-      return;
-    }
+    if (openedInitialConversationRef.current === initialConversationId) return;
 
     const conversation = conversations.find(
       (item) => Number(item.id) === Number(initialConversationId),
@@ -218,21 +252,14 @@ const Chat = () => {
     }
   }, [initialConversationId, conversations]);
 
-  // Scroll to latest message
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({
-      behavior: "smooth",
-    });
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages]);
 
-  // Stop speech recognition on unmount
   useEffect(() => {
-    return () => {
-      recognitionRef.current?.stop();
-    };
+    return () => recognitionRef.current?.stop();
   }, []);
 
-  // Speech-to-text
   const startSpeechRecognition = () => {
     const SpeechRecognition =
       window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -244,7 +271,6 @@ const Chat = () => {
 
     try {
       const recognition = new SpeechRecognition();
-
       recognition.lang = speechLanguage;
       recognition.continuous = false;
       recognition.interimResults = false;
@@ -256,8 +282,8 @@ const Chat = () => {
           .map((result) => result[0].transcript)
           .join(" ");
 
-        setMessage(
-          (previous) => `${previous}${previous ? " " : ""}${transcript}`,
+        setMessage((previous) =>
+          `${previous}${previous ? " " : ""}${transcript}`.slice(0, 2000),
         );
       };
 
@@ -276,15 +302,29 @@ const Chat = () => {
     }
   };
 
+  useEffect(() => {
+  if (!showEmojiPicker) return;
+
+  const handleOutsideClick = (event) => {
+    if (!emojiPickerRef.current?.contains(event.target)) {
+      setShowEmojiPicker(false);
+    }
+  };
+
+  document.addEventListener("pointerdown", handleOutsideClick);
+
+  return () => {
+    document.removeEventListener("pointerdown", handleOutsideClick);
+  };
+}, [showEmojiPicker]);
+
   const stopSpeechRecognition = () => {
     recognitionRef.current?.stop();
     setIsListening(false);
   };
 
-  // File selection
   const handleFileSelection = (event) => {
     const file = event.target.files?.[0];
-
     if (!file) return;
 
     if (file.size > 50 * 1024 * 1024) {
@@ -294,7 +334,9 @@ const Chat = () => {
     }
 
     if (
-      !["image/", "audio/", "video/"].some((type) => file.type.startsWith(type))
+      !["image/", "audio/", "video/"].some((type) =>
+        file.type.startsWith(type),
+      )
     ) {
       alert("Please select an image, audio or video file.");
       event.target.value = "";
@@ -307,41 +349,37 @@ const Chat = () => {
 
   const removeSelectedFile = () => {
     setSelectedFile(null);
-
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
+    if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  // Send text or attachment
+  const handleEmojiClick = (emojiData) => {
+    const emoji = emojiData.emoji;
+
+    setMessage((previous) =>
+      previous.length + emoji.length <= 2000 ? previous + emoji : previous,
+    );
+
+    messageInputRef.current?.focus();
+  };
+
   const handleSendMessage = async (event) => {
     event.preventDefault();
 
     const text = message.trim();
-
-    if ((!text && !selectedFile) || !selectedConversation || sending) {
-      return;
-    }
+    if ((!text && !selectedFile) || !selectedConversation || sending) return;
 
     try {
       setSending(true);
       setError("");
 
-      let response;
+      const response = selectedFile
+        ? await sendAttachment(selectedConversation.id, selectedFile, text)
+        : await sendMessage(selectedConversation.id, text);
 
-      if (selectedFile) {
-        response = await sendAttachment(
-          selectedConversation.id,
-          selectedFile,
-          text,
-        );
-      } else {
-        response = await sendMessage(selectedConversation.id, text);
-      }
-
-      setMessages((previous) => [...previous, response]);
+      if (response) setMessages((previous) => [...previous, response]);
 
       setMessage("");
+      setShowEmojiPicker(false);
       removeSelectedFile();
 
       await loadConversations();
@@ -353,38 +391,16 @@ const Chat = () => {
     }
   };
 
-  // Determine other participant
-  const getParticipantName = (conversation) => {
-    if (Number(conversation.farmerId) === Number(userId)) {
-      return (
-        conversation.ownerName ||
-        conversation.owner?.fullName ||
-        "Equipment Owner"
-      );
-    }
-
-    return conversation.farmerName || conversation.farmer?.fullName || "Farmer";
-  };
-
-  // Format time
-  const formatTime = (date) => {
-    if (!date) return "";
-
-    return new Date(date).toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  };
-
   if (!userId) return null;
 
   return (
     <div className="chat-page">
-      {/* Header */}
       <header className="chat-header">
         <button
+          type="button"
           className="chat-back-button"
           onClick={() => navigate("/farmer/home")}
+          aria-label="Back to home"
         >
           ←
         </button>
@@ -396,10 +412,29 @@ const Chat = () => {
       </header>
 
       <main className="chat-main">
-        {/* Conversation list */}
         <aside className="chat-sidebar">
           <div className="chat-sidebar-heading">
             <h3>Conversations</h3>
+          </div>
+
+          <div className="chat-search-box">
+            <span aria-hidden="true">🔍</span>
+            <input
+              type="search"
+              value={conversationSearch}
+              onChange={(event) => setConversationSearch(event.target.value)}
+              placeholder="Search conversations..."
+              aria-label="Search conversations"
+            />
+            {conversationSearch && (
+              <button
+                type="button"
+                onClick={() => setConversationSearch("")}
+                aria-label="Clear conversation search"
+              >
+                ✕
+              </button>
+            )}
           </div>
 
           {loading ? (
@@ -413,9 +448,14 @@ const Chat = () => {
                 start chatting.
               </p>
             </div>
+          ) : filteredConversations.length === 0 ? (
+            <div className="chat-empty">
+              <p>No conversations match “{conversationSearch}”.</p>
+            </div>
           ) : (
-            conversations.map((conversation) => (
+            filteredConversations.map((conversation) => (
               <button
+                type="button"
                 key={conversation.id}
                 className={`conversation-item ${
                   Number(selectedConversation?.id) === Number(conversation.id)
@@ -435,19 +475,27 @@ const Chat = () => {
           )}
         </aside>
 
-        {/* Chat window */}
         <section className="chat-window">
           {selectedConversation ? (
             <>
               <div className="chat-conversation-header">
                 <div className="conversation-avatar">👤</div>
 
-                <div>
+                <div className="chat-participant-info">
                   <h3>{getParticipantName(selectedConversation)}</h3>
-
                   <small>Equipment Owner / Farmer</small>
                 </div>
-                <div className="chat-call-actions">
+
+                <div className="chat-header-tools">
+                  <input
+                    type="search"
+                    className="chat-message-search"
+                    value={messageSearch}
+                    onChange={(event) => setMessageSearch(event.target.value)}
+                    placeholder="Search messages..."
+                    aria-label="Search messages in this conversation"
+                  />
+
                   <button
                     type="button"
                     className="chat-call-button audio-call"
@@ -477,8 +525,12 @@ const Chat = () => {
                   <div className="chat-empty">
                     <p>Start your conversation.</p>
                   </div>
+                ) : filteredMessages.length === 0 ? (
+                  <div className="chat-empty">
+                    <p>No messages match “{messageSearch}”.</p>
+                  </div>
                 ) : (
-                  messages.map((item) => {
+                  filteredMessages.map((item) => {
                     const isMine = Number(item.senderId) === Number(userId);
 
                     return (
@@ -513,13 +565,10 @@ const Chat = () => {
                 <div ref={messagesEndRef} />
               </div>
 
-              {/* Message input */}
               <form className="chat-input-area" onSubmit={handleSendMessage}>
-                {/* Selected file preview */}
                 {selectedFile && (
                   <div className="chat-selected-file">
                     <span>📎 {selectedFile.name}</span>
-
                     <button
                       type="button"
                       onClick={removeSelectedFile}
@@ -530,18 +579,42 @@ const Chat = () => {
                   </div>
                 )}
 
-                {/* Compact message composer */}
                 <div className="chat-message-composer">
-                  <input
-                    type="text"
-                    value={message}
-                    onChange={(event) => setMessage(event.target.value)}
-                    placeholder="Type your message..."
-                    maxLength={2000}
-                    disabled={sending}
-                  />
+                  <div className="chat-input-wrapper" ref={emojiPickerRef}>
+                    <input
+                      ref={messageInputRef}
+                      type="text"
+                      value={message}
+                      onChange={(event) => setMessage(event.target.value)}
+                      placeholder="Type your message..."
+                      maxLength={2000}
+                      disabled={sending}
+                      aria-label="Message"
+                    />
 
-                  {/* Speech language */}
+                    <button
+                      type="button"
+                      className="chat-emoji-button"
+                      onClick={() => setShowEmojiPicker((previous) => !previous)}
+                      disabled={sending}
+                      title="Choose emoji"
+                      aria-label="Choose emoji"
+                      aria-expanded={showEmojiPicker}
+                    >
+                      😊
+                    </button>
+
+                    {showEmojiPicker && (
+                      <div className="chat-emoji-picker">
+                        <EmojiPicker
+                          onEmojiClick={handleEmojiClick}
+                          height={350}
+                          width="100%"
+                        />
+                      </div>
+                    )}
+                  </div>
+
                   <select
                     value={speechLanguage}
                     onChange={(event) => setSpeechLanguage(event.target.value)}
@@ -554,7 +627,6 @@ const Chat = () => {
                     <option value="hi-IN">HI</option>
                   </select>
 
-                  {/* Attachment button */}
                   <label
                     htmlFor="farmer-chat-file-upload"
                     className="chat-circle-button"
@@ -574,7 +646,6 @@ const Chat = () => {
                     hidden
                   />
 
-                  {/* Microphone button */}
                   <button
                     type="button"
                     onClick={
@@ -596,7 +667,6 @@ const Chat = () => {
                     <span>{isListening ? "⏹" : "🎤"}</span>
                   </button>
 
-                  {/* Send button */}
                   <button
                     type="submit"
                     className="chat-send-button"
@@ -620,7 +690,6 @@ const Chat = () => {
       </main>
 
       {error && <div className="chat-error">{error}</div>}
-
       {selectedConversation && <CallPanel call={call} />}
     </div>
   );

@@ -1,5 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Header from "./components/Header";
+import SessionTimeout from "./components/auth/SessionTimeout";
 
 import MediaTest from "./pages/test/MediaTest";
 import Login from "./auth/Login";
@@ -74,6 +75,7 @@ function App() {
   return (
     <BrowserRouter>
     <Header />
+     <SessionTimeout />
       <Routes>
         {/* PUBLIC ROUTES */}
 

@@ -830,3 +830,102 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* Conversation search */
+.owner-chat-search-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px;
+  margin: 10px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.owner-chat-search-box input {
+  width: 100%;
+  min-width: 0;
+  border: none;
+  outline: none;
+  font-size: 14px;
+}
+
+/* Header tools */
+.owner-chat-header-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+  flex-wrap: wrap;
+}
+
+.owner-chat-message-search {
+  width: 170px;
+  padding: 9px 12px;
+  border: 1px solid #dce3ea;
+  border-radius: 20px;
+  outline: none;
+}
+
+.owner-chat-message-search:focus,
+.owner-chat-search-box:focus-within {
+  border-color: #269b60;
+}
+
+/* Emoji and message input */
+.owner-chat-input-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+}
+
+.owner-chat-message-input {
+  width: 100%;
+  min-width: 0;
+  padding: 12px 42px 12px 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 25px;
+  outline: none;
+  font-size: 14px;
+}
+
+.owner-chat-emoji-button {
+  position: absolute;
+  right: 8px;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  font-size: 23px;
+}
+
+.owner-chat-emoji-picker {
+  position: absolute;
+  bottom: 55px;
+  right: 0;
+  z-index: 1000;
+  width: 320px;
+  max-width: 90vw;
+  box-shadow: 0 5px 25px rgba(0,0,0,.15);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+@media (max-width: 768px) {
+  .owner-chat-header-tools {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
+  .owner-chat-message-search {
+    flex: 1;
+    width: auto;
+  }
+
+  .owner-chat-emoji-picker {
+    right: -10px;
+    width: min(320px, 90vw);
+  }
+}
