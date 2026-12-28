@@ -24,22 +24,14 @@ const getMediaUrl = (image) => {
   if (!image || typeof image !== "string") return "";
 
   const value = image.trim();
-
   if (!value) return "";
 
-  if (
-    value.startsWith("http://") ||
-    value.startsWith("https://") ||
-    value.startsWith("data:") ||
-    value.startsWith("blob:")
-  ) {
+  if (/^(https?:|data:|blob:)/i.test(value)) {
     return value;
   }
 
   return `${API_ORIGIN}/${value.replace(/^\/+/, "")}`;
 };
-
-// -------------------- INITIALS --------------------
 
 const getInitials = (name = "") => {
   const parts = String(name).trim().split(/\s+/).filter(Boolean);
@@ -51,8 +43,6 @@ const getInitials = (name = "") => {
     .map((part) => part.charAt(0).toUpperCase())
     .join("");
 };
-
-// -------------------- PROFILE AVATAR --------------------
 
 const ProfileAvatar = ({ name, image, className = "" }) => {
   const [imageFailed, setImageFailed] = useState(false);
@@ -78,8 +68,6 @@ const ProfileAvatar = ({ name, image, className = "" }) => {
     </div>
   );
 };
-
-// -------------------- ATTACHMENT PREVIEW --------------------
 
 const AttachmentPreview = ({ attachmentUrl }) => {
   if (!attachmentUrl) return null;
@@ -139,18 +127,13 @@ const AttachmentPreview = ({ attachmentUrl }) => {
   );
 };
 
-// ======================================================
-// CHAT COMPONENT
-// ======================================================
-
 const Chat = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
 
   const initialConversationId = searchParams.get("conversationId");
 
-  // -------------------- USER --------------------
-
+  // Current user
   let user = {};
 
   try {
@@ -161,13 +144,11 @@ const Chat = () => {
 
   const userId = user.id;
 
-  // -------------------- CHAT STATE --------------------
-
+  // Chat state
   const [conversations, setConversations] = useState([]);
   const [selectedConversation, setSelectedConversation] = useState(null);
   const [messages, setMessages] = useState([]);
   const [message, setMessage] = useState("");
-
   const [lastMessages, setLastMessages] = useState({});
 
   const [loading, setLoading] = useState(true);
@@ -183,19 +164,21 @@ const Chat = () => {
   const [speechLanguage, setSpeechLanguage] = useState("en-IN");
   const [isListening, setIsListening] = useState(false);
 
-  // -------------------- PROFILE STATE --------------------
+  // Responsive sidebar width
+  const [sidebarWidth, setSidebarWidth] = useState(320);
+  const isResizingRef = useRef(false);
+  const chatMainRef = useRef(null);
 
+  // Profile state
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileError, setProfileError] = useState("");
   const [participantProfile, setParticipantProfile] = useState(null);
   const [profileConversation, setProfileConversation] = useState(null);
 
-  // -------------------- REFS --------------------
-
+  // Refs
   const profileModalRef = useRef(null);
   const profileRequestRef = useRef(0);
-
   const fileInputRef = useRef(null);
   const messageInputRef = useRef(null);
   const emojiPickerRef = useRef(null);
@@ -206,16 +189,12 @@ const Chat = () => {
   const didLoadConversationsRef = useRef(false);
   const selectedConversationIdRef = useRef(null);
 
-  // -------------------- WEBRTC --------------------
-
+  // WebRTC
   const call = useWebRTCCall({
     conversationId: selectedConversation?.id,
   });
 
-  // ======================================================
-  // PARTICIPANT DETAILS
-  // ======================================================
-
+  // Participant details
   const getParticipantName = (conversation) => {
     if (!conversation) return "Equipment Owner";
 
@@ -233,10 +212,6 @@ const Chat = () => {
       "Farmer"
     );
   };
-
-  // Get the other participant's image.
-  // Backend conversation response should contain:
-  // ownerProfileImage and farmerProfileImage.
 
   const getParticipantImage = (conversation) => {
     if (!conversation) return "";
@@ -261,10 +236,7 @@ const Chat = () => {
     );
   };
 
-  // ======================================================
-  // PROFILE HANDLER
-  // ======================================================
-
+  // Profile handler
   const openParticipantProfile = async (conversation) => {
     if (!conversation) return;
 
@@ -313,7 +285,6 @@ const Chat = () => {
 
   const closeProfile = () => {
     profileRequestRef.current += 1;
-
     setProfileOpen(false);
     setProfileLoading(false);
     setProfileError("");
@@ -321,8 +292,7 @@ const Chat = () => {
     setProfileConversation(null);
   };
 
-  // -------------------- PROFILE OUTSIDE CLICK --------------------
-
+  // Close profile on outside click or Escape
   useEffect(() => {
     if (!profileOpen) return;
 
@@ -336,9 +306,7 @@ const Chat = () => {
     };
 
     const handleEscape = (event) => {
-      if (event.key === "Escape") {
-        closeProfile();
-      }
+      if (event.key === "Escape") closeProfile();
     };
 
     document.addEventListener("pointerdown", handleOutsideClick);
@@ -350,15 +318,54 @@ const Chat = () => {
     };
   }, [profileOpen]);
 
-  // ======================================================
-  // TIME AND MESSAGE HELPERS
-  // ======================================================
+  // Sidebar resizing: mouse, pen and touch
+  const startResizing = (event) => {
+    if (window.matchMedia("(max-width: 768px)").matches) return;
 
+    event.preventDefault();
+    isResizingRef.current = true;
+
+    document.body.style.cursor = "col-resize";
+    document.body.style.userSelect = "none";
+  };
+
+  useEffect(() => {
+    const handlePointerMove = (event) => {
+      if (!isResizingRef.current || !chatMainRef.current) return;
+
+      const bounds = chatMainRef.current.getBoundingClientRect();
+      const availableWidth = bounds.width - 320;
+      const maxWidth = Math.min(600, availableWidth);
+      const nextWidth = event.clientX - bounds.left;
+
+      setSidebarWidth(
+        Math.max(240, Math.min(maxWidth, nextWidth))
+      );
+    };
+
+    const stopResizing = () => {
+      isResizingRef.current = false;
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    };
+
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", stopResizing);
+    window.addEventListener("pointercancel", stopResizing);
+
+    return () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", stopResizing);
+      window.removeEventListener("pointercancel", stopResizing);
+      stopResizing();
+    };
+  }, []);
+
+  // Time and message helpers
   const formatTime = (date) => {
     if (!date) return "";
 
     const parsedDate = new Date(date);
-
     if (Number.isNaN(parsedDate.getTime())) return "";
 
     return parsedDate.toLocaleTimeString([], {
@@ -404,10 +411,7 @@ const Chat = () => {
     return Math.max(0, Number(conversation.unreadCount || 0));
   };
 
-  // ======================================================
-  // SEARCH
-  // ======================================================
-
+  // Search
   const filteredConversations = conversations.filter((conversation) =>
     getParticipantName(conversation)
       .toLowerCase()
@@ -420,10 +424,7 @@ const Chat = () => {
       .includes(messageSearch.trim().toLowerCase())
   );
 
-  // ======================================================
-  // LATEST MESSAGE FINDER
-  // ======================================================
-
+  // Find latest message
   const findLatestMessage = (messageList) => {
     if (!Array.isArray(messageList) || messageList.length === 0) {
       return null;
@@ -439,10 +440,7 @@ const Chat = () => {
     }, null);
   };
 
-  // ======================================================
-  // LOAD CONVERSATIONS
-  // ======================================================
-
+  // Load conversations
   const loadConversations = async () => {
     try {
       const data = await getConversations();
@@ -454,10 +452,7 @@ const Chat = () => {
         conversationList.map(async (conversation) => {
           try {
             const response = await getMessages(conversation.id);
-
-            const messageList = Array.isArray(response)
-              ? response
-              : [];
+            const messageList = Array.isArray(response) ? response : [];
 
             return [
               conversation.id,
@@ -487,15 +482,10 @@ const Chat = () => {
     }
   };
 
-  // ======================================================
-  // LOAD MESSAGES
-  // ======================================================
-
+  // Load messages
   const loadMessages = async (conversationId, showLoader = false) => {
     try {
-      if (showLoader) {
-        setMessagesLoading(true);
-      }
+      if (showLoader) setMessagesLoading(true);
 
       const data = await getMessages(conversationId);
 
@@ -507,7 +497,6 @@ const Chat = () => {
       }
 
       const messageList = Array.isArray(data) ? data : [];
-
       setMessages(messageList);
 
       const latestMessage = findLatestMessage(messageList);
@@ -533,10 +522,7 @@ const Chat = () => {
     }
   };
 
-  // ======================================================
-  // OPEN CONVERSATION
-  // ======================================================
-
+  // Open conversation
   const openConversation = (conversation) => {
     selectedConversationIdRef.current = conversation.id;
 
@@ -567,10 +553,22 @@ const Chat = () => {
     loadMessages(conversation.id, true);
   };
 
-  // ======================================================
-  // AUTH AND INITIAL LOAD
-  // ======================================================
+  // Return to conversation list on mobile
+  const backToConversations = () => {
+    selectedConversationIdRef.current = null;
+    setSelectedConversation(null);
+    setMessages([]);
+    setMessageSearch("");
+    setShowEmojiPicker(false);
+    setSelectedFile(null);
+    setError("");
 
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  };
+
+  // Authentication and initial load
   useEffect(() => {
     if (!userId) {
       navigate("/login", { replace: true });
@@ -583,10 +581,7 @@ const Chat = () => {
     }
   }, [userId, navigate]);
 
-  // ======================================================
-  // OPEN CONVERSATION FROM URL
-  // ======================================================
-
+  // Open conversation from URL
   useEffect(() => {
     if (!initialConversationId || conversations.length === 0) {
       return;
@@ -608,28 +603,20 @@ const Chat = () => {
     }
   }, [initialConversationId, conversations]);
 
-  // ======================================================
-  // AUTO SCROLL
-  // ======================================================
-
+  // Auto scroll to latest message
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
       behavior: "smooth",
+      block: "end",
     });
   }, [messages]);
 
-  // ======================================================
-  // SPEECH RECOGNITION CLEANUP
-  // ======================================================
-
+  // Speech recognition cleanup
   useEffect(() => {
     return () => recognitionRef.current?.stop();
   }, []);
 
-  // ======================================================
-  // SPEECH RECOGNITION
-  // ======================================================
-
+  // Speech recognition
   const startSpeechRecognition = () => {
     const SpeechRecognition =
       window.SpeechRecognition ||
@@ -684,10 +671,7 @@ const Chat = () => {
     setIsListening(false);
   };
 
-  // ======================================================
-  // EMOJI OUTSIDE CLICK
-  // ======================================================
-
+  // Close emoji picker on outside click
   useEffect(() => {
     if (!showEmojiPicker) return;
 
@@ -704,13 +688,9 @@ const Chat = () => {
     };
   }, [showEmojiPicker]);
 
-  // ======================================================
-  // FILE SELECTION
-  // ======================================================
-
+  // File selection
   const handleFileSelection = (event) => {
     const file = event.target.files?.[0];
-
     if (!file) return;
 
     if (file.size > 50 * 1024 * 1024) {
@@ -741,10 +721,7 @@ const Chat = () => {
     }
   };
 
-  // ======================================================
-  // EMOJI HANDLER
-  // ======================================================
-
+  // Emoji handler
   const handleEmojiClick = (emojiData) => {
     const emoji = emojiData.emoji;
 
@@ -758,10 +735,7 @@ const Chat = () => {
     messageInputRef.current?.focus();
   };
 
-  // ======================================================
-  // SEND MESSAGE
-  // ======================================================
-
+  // Send message
   const handleSendMessage = async (event) => {
     event.preventDefault();
 
@@ -782,11 +756,7 @@ const Chat = () => {
       const conversationId = selectedConversation.id;
 
       const response = selectedFile
-        ? await sendAttachment(
-            conversationId,
-            selectedFile,
-            text
-          )
+        ? await sendAttachment(conversationId, selectedFile, text)
         : await sendMessage(conversationId, text);
 
       if (response) {
@@ -821,10 +791,7 @@ const Chat = () => {
     }
   };
 
-  // ======================================================
-  // PROFILE FIELD
-  // ======================================================
-
+  // Profile field
   const renderProfileField = (label, value) => {
     if (!value) return null;
 
@@ -838,15 +805,8 @@ const Chat = () => {
 
   if (!userId) return null;
 
-  // ======================================================
-  // MAIN UI
-  // ======================================================
-
   return (
     <div className="chat-page">
-
-      {/* PAGE HEADER */}
-
       <header className="chat-header">
         <button
           type="button"
@@ -863,12 +823,16 @@ const Chat = () => {
         </div>
       </header>
 
-      <main className="chat-main">
-
-        {/* CONVERSATION SIDEBAR */}
-
+      <main
+        ref={chatMainRef}
+        className={`chat-main ${
+          selectedConversation ? "has-selected-conversation" : ""
+        }`}
+        style={{
+          "--chat-sidebar-width": `${sidebarWidth}px`,
+        }}
+      >
         <aside className="chat-sidebar">
-
           <div className="chat-sidebar-heading">
             <h3>Conversations</h3>
           </div>
@@ -897,14 +861,9 @@ const Chat = () => {
             )}
           </div>
 
-          {/* CONVERSATION LIST */}
-
           <div className="chat-conversation-list">
-
             {loading ? (
-              <p className="chat-info">
-                Loading conversations...
-              </p>
+              <p className="chat-info">Loading conversations...</p>
             ) : conversations.length === 0 ? (
               <div className="chat-empty">
                 <span>💬</span>
@@ -955,7 +914,6 @@ const Chat = () => {
                     }}
                     aria-label={`Open conversation with ${participantName}`}
                   >
-
                     <button
                       type="button"
                       className="chat-profile-avatar-button"
@@ -973,7 +931,6 @@ const Chat = () => {
                     </button>
 
                     <div className="conversation-details">
-
                       <div className="conversation-top">
                         <strong className="conversation-name">
                           {participantName}
@@ -1001,24 +958,44 @@ const Chat = () => {
                           </span>
                         )}
                       </div>
-
                     </div>
                   </div>
                 );
               })
             )}
-
           </div>
         </aside>
 
-        {/* CHAT WINDOW */}
+        <div
+          className="chat-resizer"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize conversation list"
+          aria-valuenow={sidebarWidth}
+          tabIndex={0}
+          onPointerDown={startResizing}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft") {
+              setSidebarWidth((width) => Math.max(240, width - 20));
+            }
+
+            if (event.key === "ArrowRight") {
+              setSidebarWidth((width) => Math.min(600, width + 20));
+            }
+          }}
+        />
 
         <section className="chat-window">
-
           {selectedConversation ? (
             <>
-
               <div className="chat-conversation-header">
+                <button
+                  type="button"
+                  className="chat-mobile-back"
+                  onClick={backToConversations}
+                >
+                  ← <span>Conversations</span>
+                </button>
 
                 <button
                   type="button"
@@ -1039,12 +1016,10 @@ const Chat = () => {
                   <h3>
                     {getParticipantName(selectedConversation)}
                   </h3>
-
                   <small>Equipment Owner</small>
                 </div>
 
                 <div className="chat-header-tools">
-
                   <input
                     type="search"
                     className="chat-message-search"
@@ -1081,18 +1056,12 @@ const Chat = () => {
                   >
                     🎥 <span>Video</span>
                   </button>
-
                 </div>
               </div>
 
-              {/* MESSAGES */}
-
               <div className="chat-messages">
-
                 {messagesLoading ? (
-                  <p className="chat-info">
-                    Loading messages...
-                  </p>
+                  <p className="chat-info">Loading messages...</p>
                 ) : messages.length === 0 ? (
                   <div className="chat-empty">
                     <p>Start your conversation.</p>
@@ -1116,10 +1085,7 @@ const Chat = () => {
                         }`}
                       >
                         <div className="message-bubble">
-
-                          {item.message && (
-                            <p>{item.message}</p>
-                          )}
+                          {item.message && <p>{item.message}</p>}
 
                           {item.attachmentUrl && (
                             <AttachmentPreview
@@ -1137,7 +1103,6 @@ const Chat = () => {
                               </span>
                             )}
                           </small>
-
                         </div>
                       </div>
                     );
@@ -1147,13 +1112,10 @@ const Chat = () => {
                 <div ref={messagesEndRef} />
               </div>
 
-              {/* MESSAGE COMPOSER */}
-
               <form
                 className="chat-input-area"
                 onSubmit={handleSendMessage}
               >
-
                 {selectedFile && (
                   <div className="chat-selected-file">
                     <span>📎 {selectedFile.name}</span>
@@ -1169,7 +1131,6 @@ const Chat = () => {
                 )}
 
                 <div className="chat-message-composer">
-
                   <div
                     className="chat-input-wrapper"
                     ref={emojiPickerRef}
@@ -1282,10 +1243,8 @@ const Chat = () => {
                   >
                     <span>{sending ? "..." : "➤"}</span>
                   </button>
-
                 </div>
               </form>
-
             </>
           ) : (
             <div className="chat-placeholder">
@@ -1299,25 +1258,23 @@ const Chat = () => {
         </section>
       </main>
 
-      {/* ERROR */}
-
       {error && (
-        <div className="chat-error">
+        <div className="chat-error" role="alert">
           {error}
+          <button
+            type="button"
+            onClick={() => setError("")}
+            aria-label="Dismiss error"
+          >
+            ✕
+          </button>
         </div>
       )}
 
-      {/* CALL PANEL */}
-
-      {selectedConversation && (
-        <CallPanel call={call} />
-      )}
-
-      {/* OWNER PROFILE POPUP */}
+      {selectedConversation && <CallPanel call={call} />}
 
       {profileOpen && (
         <div className="chat-profile-overlay">
-
           <div
             className="chat-profile-modal"
             ref={profileModalRef}
@@ -1325,11 +1282,8 @@ const Chat = () => {
             aria-modal="true"
             aria-labelledby="chat-profile-title"
           >
-
             <div className="chat-profile-header">
-              <h3 id="chat-profile-title">
-                Owner Profile
-              </h3>
+              <h3 id="chat-profile-title">Owner Profile</h3>
 
               <button
                 type="button"
@@ -1368,7 +1322,6 @@ const Chat = () => {
               !profileError &&
               participantProfile && (
                 <div className="chat-profile-content">
-
                   <ProfileAvatar
                     name={
                       participantProfile.fullName ||
@@ -1391,45 +1344,36 @@ const Chat = () => {
                   </span>
 
                   <div className="chat-profile-fields">
-
                     {renderProfileField(
                       "Mobile",
                       participantProfile.mobile
                     )}
-
                     {renderProfileField(
                       "Email",
                       participantProfile.email
                     )}
-
                     {renderProfileField(
                       "Village",
                       participantProfile.village
                     )}
-
                     {renderProfileField(
                       "District",
                       participantProfile.district
                     )}
-
                     {renderProfileField(
                       "State",
                       participantProfile.state
                     )}
-
                     {renderProfileField(
                       "PIN Code",
                       participantProfile.pincode
                     )}
-
                   </div>
                 </div>
               )}
-
           </div>
         </div>
       )}
-
     </div>
   );
 };

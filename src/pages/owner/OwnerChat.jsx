@@ -1,5 +1,4 @@
-
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import useWebRTCCall from "../../hooks/useWebRTCCall";
 import CallPanel from "../../components/chat/CallPanel.jsx";
@@ -27,12 +26,7 @@ const getMediaUrl = (image) => {
 
   if (!value) return "";
 
-  if (
-    value.startsWith("http://") ||
-    value.startsWith("https://") ||
-    value.startsWith("data:") ||
-    value.startsWith("blob:")
-  ) {
+  if (/^(https?:\/\/|data:|blob:)/i.test(value)) {
     return value;
   }
 
@@ -50,7 +44,9 @@ const getInitials = (name = "") => {
     .join("");
 };
 
-// -------------------- PROFILE AVATAR --------------------
+// ======================================================
+// PROFILE AVATAR
+// ======================================================
 
 const ProfileAvatar = ({ name, image, className = "" }) => {
   const [imageFailed, setImageFailed] = useState(false);
@@ -77,18 +73,14 @@ const ProfileAvatar = ({ name, image, className = "" }) => {
   );
 };
 
-// -------------------- ATTACHMENT URL --------------------
-
-const getAttachmentUrl = (attachmentUrl) => {
-  return getMediaUrl(attachmentUrl);
-};
-
-// -------------------- ATTACHMENT PREVIEW --------------------
+// ======================================================
+// ATTACHMENT PREVIEW
+// ======================================================
 
 const AttachmentPreview = ({ attachmentUrl }) => {
   if (!attachmentUrl) return null;
 
-  const url = getAttachmentUrl(attachmentUrl);
+  const url = getMediaUrl(attachmentUrl);
   let extension = "";
 
   try {
@@ -144,13 +136,11 @@ const AttachmentPreview = ({ attachmentUrl }) => {
 };
 
 // ======================================================
-// OWNER CHAT COMPONENT
+// OWNER CHAT
 // ======================================================
 
 const OwnerChat = () => {
   const navigate = useNavigate();
-
-  // -------------------- USER --------------------
 
   let user = {};
 
@@ -162,7 +152,9 @@ const OwnerChat = () => {
 
   const userId = user.id;
 
-  // -------------------- CHAT STATE --------------------
+  // ======================================================
+  // CHAT STATE
+  // ======================================================
 
   const [conversations, setConversations] = useState([]);
   const [selectedConversation, setSelectedConversation] = useState(null);
@@ -184,7 +176,58 @@ const OwnerChat = () => {
   const [speechLanguage, setSpeechLanguage] = useState("en-IN");
   const [isListening, setIsListening] = useState(false);
 
-  // -------------------- PROFILE STATE --------------------
+  // ======================================================
+  // RESIZABLE SIDEBAR
+  // ======================================================
+
+  const [sidebarWidth, setSidebarWidth] = useState(320);
+
+  const isResizingRef = useRef(false);
+  const layoutRef = useRef(null);
+
+  const startResizing = useCallback((event) => {
+    event.preventDefault();
+
+    isResizingRef.current = true;
+
+    document.body.classList.add("owner-chat-resizing");
+  }, []);
+
+  useEffect(() => {
+    const handlePointerMove = (event) => {
+      if (!isResizingRef.current || !layoutRef.current) return;
+
+      const layoutRect = layoutRef.current.getBoundingClientRect();
+
+      const newWidth = event.clientX - layoutRect.left;
+
+      setSidebarWidth(Math.min(600, Math.max(240, newWidth)));
+    };
+
+    const stopResizing = () => {
+      if (!isResizingRef.current) return;
+
+      isResizingRef.current = false;
+
+      document.body.classList.remove("owner-chat-resizing");
+    };
+
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", stopResizing);
+    window.addEventListener("pointercancel", stopResizing);
+
+    return () => {
+      window.removeEventListener("pointermove", handlePointerMove);
+      window.removeEventListener("pointerup", stopResizing);
+      window.removeEventListener("pointercancel", stopResizing);
+
+      stopResizing();
+    };
+  }, []);
+
+  // ======================================================
+  // PROFILE STATE
+  // ======================================================
 
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileLoading, setProfileLoading] = useState(false);
@@ -192,7 +235,9 @@ const OwnerChat = () => {
   const [participantProfile, setParticipantProfile] = useState(null);
   const [profileConversation, setProfileConversation] = useState(null);
 
-  // -------------------- REFS --------------------
+  // ======================================================
+  // REFS
+  // ======================================================
 
   const fileInputRef = useRef(null);
   const messageInputRef = useRef(null);
@@ -206,7 +251,9 @@ const OwnerChat = () => {
   const profileModalRef = useRef(null);
   const profileRequestRef = useRef(0);
 
-  // -------------------- WEBRTC --------------------
+  // ======================================================
+  // WEBRTC
+  // ======================================================
 
   const call = useWebRTCCall({
     conversationId: selectedConversation?.id,
@@ -221,9 +268,7 @@ const OwnerChat = () => {
 
     if (Number(conversation.ownerId) === Number(userId)) {
       return (
-        conversation.farmerName ||
-        conversation.farmer?.fullName ||
-        "Farmer"
+        conversation.farmerName || conversation.farmer?.fullName || "Farmer"
       );
     }
 
@@ -233,9 +278,6 @@ const OwnerChat = () => {
       "Equipment Owner"
     );
   };
-
-  // The current user is the owner.
-  // Therefore, display the farmer's profile image.
 
   const getParticipantImage = (conversation) => {
     if (!conversation) return "";
@@ -258,7 +300,7 @@ const OwnerChat = () => {
   };
 
   // ======================================================
-  // PROFILE HANDLER
+  // PROFILE HANDLERS
   // ======================================================
 
   const openParticipantProfile = async (conversation) => {
@@ -298,7 +340,7 @@ const OwnerChat = () => {
       setProfileError(
         err.response?.data?.message ||
           err.message ||
-          "Unable to load farmer profile."
+          "Unable to load farmer profile.",
       );
     } finally {
       if (requestId === profileRequestRef.current) {
@@ -316,8 +358,6 @@ const OwnerChat = () => {
     setParticipantProfile(null);
     setProfileConversation(null);
   };
-
-  // -------------------- PROFILE OUTSIDE CLICK --------------------
 
   useEffect(() => {
     if (!profileOpen) return;
@@ -347,7 +387,7 @@ const OwnerChat = () => {
   }, [profileOpen]);
 
   // ======================================================
-  // FORMAT TIME
+  // TIME HELPERS
   // ======================================================
 
   const formatTime = (date) => {
@@ -386,8 +426,7 @@ const OwnerChat = () => {
         ? "📎 Attachment"
         : "Message";
 
-    const isMine =
-      Number(latestMessage.senderId) === Number(userId);
+    const isMine = Number(latestMessage.senderId) === Number(userId);
 
     return isMine ? `You: ${preview}` : preview;
   };
@@ -395,9 +434,7 @@ const OwnerChat = () => {
   const getConversationTime = (conversation) => {
     const latestMessage = getLatestMessage(conversation);
 
-    return formatTime(
-      latestMessage?.createdAt || conversation.updatedAt
-    );
+    return formatTime(latestMessage?.createdAt || conversation.updatedAt);
   };
 
   const getUnreadCount = (conversation) => {
@@ -426,13 +463,13 @@ const OwnerChat = () => {
   const filteredConversations = conversations.filter((conversation) =>
     getParticipantName(conversation)
       .toLowerCase()
-      .includes(conversationSearch.trim().toLowerCase())
+      .includes(conversationSearch.trim().toLowerCase()),
   );
 
   const filteredMessages = messages.filter((item) =>
     (item.message || "")
       .toLowerCase()
-      .includes(messageSearch.trim().toLowerCase())
+      .includes(messageSearch.trim().toLowerCase()),
   );
 
   // ======================================================
@@ -442,6 +479,7 @@ const OwnerChat = () => {
   const loadConversations = async () => {
     try {
       const data = await getConversations();
+
       const conversationList = Array.isArray(data) ? data : [];
 
       setConversations(conversationList);
@@ -451,33 +489,25 @@ const OwnerChat = () => {
           try {
             const response = await getMessages(conversation.id);
 
-            const messageList = Array.isArray(response)
-              ? response
-              : [];
+            const messageList = Array.isArray(response) ? response : [];
 
-            return [
-              conversation.id,
-              findLatestMessage(messageList),
-            ];
+            return [conversation.id, findLatestMessage(messageList)];
           } catch (err) {
             console.error(
               `Unable to load preview for conversation ${conversation.id}:`,
-              err
+              err,
             );
 
             return [conversation.id, null];
           }
-        })
+        }),
       );
 
       setLastMessages(Object.fromEntries(previews));
     } catch (err) {
       console.error("Conversation error:", err);
 
-      setError(
-        err.response?.data?.message ||
-          "Unable to load conversations."
-      );
+      setError(err.response?.data?.message || "Unable to load conversations.");
     } finally {
       setLoading(false);
     }
@@ -496,8 +526,7 @@ const OwnerChat = () => {
       const data = await getMessages(conversationId);
 
       if (
-        Number(selectedConversationIdRef.current) !==
-        Number(conversationId)
+        Number(selectedConversationIdRef.current) !== Number(conversationId)
       ) {
         return;
       }
@@ -515,14 +544,10 @@ const OwnerChat = () => {
     } catch (err) {
       console.error("Message loading error:", err);
 
-      setError(
-        err.response?.data?.message ||
-          "Unable to load messages."
-      );
+      setError(err.response?.data?.message || "Unable to load messages.");
     } finally {
       if (
-        Number(selectedConversationIdRef.current) ===
-        Number(conversationId)
+        Number(selectedConversationIdRef.current) === Number(conversationId)
       ) {
         setMessagesLoading(false);
       }
@@ -530,19 +555,18 @@ const OwnerChat = () => {
   };
 
   // ======================================================
-  // OPEN CONVERSATION
+  // OPEN / CLOSE CONVERSATION
   // ======================================================
 
   const openConversation = (conversation) => {
     selectedConversationIdRef.current = conversation.id;
 
-    // Clear unread count locally.
     setConversations((previous) =>
       previous.map((item) =>
         Number(item.id) === Number(conversation.id)
           ? { ...item, unreadCount: 0 }
-          : item
-      )
+          : item,
+      ),
     );
 
     setSelectedConversation({
@@ -562,6 +586,18 @@ const OwnerChat = () => {
     }
 
     loadMessages(conversation.id, true);
+  };
+
+  const backToConversations = () => {
+    selectedConversationIdRef.current = null;
+
+    setSelectedConversation(null);
+    setMessages([]);
+    setMessage("");
+    setSelectedFile(null);
+    setMessageSearch("");
+    setShowEmojiPicker(false);
+    setMessagesLoading(false);
   };
 
   // ======================================================
@@ -591,7 +627,7 @@ const OwnerChat = () => {
   }, [messages]);
 
   // ======================================================
-  // CLEANUP SPEECH RECOGNITION
+  // SPEECH RECOGNITION CLEANUP
   // ======================================================
 
   useEffect(() => {
@@ -604,13 +640,10 @@ const OwnerChat = () => {
 
   const startSpeechRecognition = () => {
     const SpeechRecognition =
-      window.SpeechRecognition ||
-      window.webkitSpeechRecognition;
+      window.SpeechRecognition || window.webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      alert(
-        "Speech recognition is not supported. Please use Google Chrome."
-      );
+      alert("Speech recognition is not supported. Please use Google Chrome.");
       return;
     }
 
@@ -631,10 +664,7 @@ const OwnerChat = () => {
           .join(" ");
 
         setMessage((previous) =>
-          `${previous}${previous ? " " : ""}${transcript}`.slice(
-            0,
-            2000
-          )
+          `${previous}${previous ? " " : ""}${transcript}`.slice(0, 2000),
         );
       };
 
@@ -696,9 +726,7 @@ const OwnerChat = () => {
     }
 
     if (
-      !["image/", "audio/", "video/"].some((type) =>
-        file.type.startsWith(type)
-      )
+      !["image/", "audio/", "video/"].some((type) => file.type.startsWith(type))
     ) {
       alert("Please select an image, audio or video file.");
       event.target.value = "";
@@ -725,9 +753,7 @@ const OwnerChat = () => {
     const emoji = emojiData.emoji;
 
     setMessage((previous) =>
-      previous.length + emoji.length <= 2000
-        ? previous + emoji
-        : previous
+      previous.length + emoji.length <= 2000 ? previous + emoji : previous,
     );
 
     setShowEmojiPicker(false);
@@ -743,11 +769,7 @@ const OwnerChat = () => {
 
     const text = message.trim();
 
-    if (
-      (!text && !selectedFile) ||
-      !selectedConversation ||
-      sending
-    ) {
+    if ((!text && !selectedFile) || !selectedConversation || sending) {
       return;
     }
 
@@ -758,11 +780,7 @@ const OwnerChat = () => {
       const conversationId = selectedConversation.id;
 
       const response = selectedFile
-        ? await sendAttachment(
-            conversationId,
-            selectedFile,
-            text
-          )
+        ? await sendAttachment(conversationId, selectedFile, text)
         : await sendMessage(conversationId, text);
 
       if (response) {
@@ -782,10 +800,7 @@ const OwnerChat = () => {
     } catch (err) {
       console.error("Send message error:", err);
 
-      setError(
-        err.response?.data?.message ||
-          "Unable to send message."
-      );
+      setError(err.response?.data?.message || "Unable to send message.");
     } finally {
       setSending(false);
     }
@@ -798,6 +813,7 @@ const OwnerChat = () => {
   const renderProfileField = (label, value) => (
     <div className="owner-chat-profile-field" key={label}>
       <span className="owner-chat-profile-label">{label}</span>
+
       <strong className="owner-chat-profile-value">
         {value || "Not provided"}
       </strong>
@@ -812,7 +828,6 @@ const OwnerChat = () => {
 
   return (
     <div className="owner-chat-page">
-
       {/* PAGE HEADER */}
 
       <header className="owner-chat-header">
@@ -831,12 +846,20 @@ const OwnerChat = () => {
         </div>
       </header>
 
-      <main className="owner-chat-main">
+      {/* CHAT LAYOUT */}
 
+      <main
+        ref={layoutRef}
+        className={`owner-chat-main ${
+          selectedConversation ? "has-selected-conversation" : ""
+        }`}
+      >
         {/* CONVERSATION SIDEBAR */}
 
-        <aside className="owner-chat-sidebar">
-
+        <aside
+          className="owner-chat-sidebar"
+          style={{ "--owner-chat-sidebar-width": `${sidebarWidth}px` }}
+        >
           <div className="owner-chat-sidebar-heading">
             <h3>Conversations</h3>
           </div>
@@ -849,9 +872,7 @@ const OwnerChat = () => {
             <input
               type="search"
               value={conversationSearch}
-              onChange={(event) =>
-                setConversationSearch(event.target.value)
-              }
+              onChange={(event) => setConversationSearch(event.target.value)}
               placeholder="Search conversations..."
               aria-label="Search conversations"
             />
@@ -870,40 +891,31 @@ const OwnerChat = () => {
           {/* CONVERSATION LIST */}
 
           <div className="owner-chat-conversation-list">
-
             {loading ? (
-              <p className="owner-chat-info">
-                Loading conversations...
-              </p>
+              <p className="owner-chat-info">Loading conversations...</p>
             ) : conversations.length === 0 ? (
               <div className="owner-chat-empty">
                 <span>💬</span>
                 <h3>No conversations yet</h3>
                 <p>
-                  Farmer messages will appear here when they contact
-                  you about your equipment.
+                  Farmer messages will appear here when they contact you about
+                  your equipment.
                 </p>
               </div>
             ) : filteredConversations.length === 0 ? (
               <div className="owner-chat-empty">
-                <p>
-                  No conversations match “{conversationSearch}”.
-                </p>
+                <p>No conversations match “{conversationSearch}”.</p>
               </div>
             ) : (
               filteredConversations.map((conversation) => {
-                const participantName =
-                  getParticipantName(conversation);
+                const participantName = getParticipantName(conversation);
 
-                const participantImage =
-                  getParticipantImage(conversation);
+                const participantImage = getParticipantImage(conversation);
 
-                const unreadCount =
-                  getUnreadCount(conversation);
+                const unreadCount = getUnreadCount(conversation);
 
                 const isSelected =
-                  Number(selectedConversation?.id) ===
-                  Number(conversation.id);
+                  Number(selectedConversation?.id) === Number(conversation.id);
 
                 return (
                   <div
@@ -925,9 +937,6 @@ const OwnerChat = () => {
                     tabIndex={0}
                     aria-label={`Open conversation with ${participantName}`}
                   >
-
-                    {/* AVATAR: PROFILE ONLY */}
-
                     <button
                       type="button"
                       className="owner-chat-list-profile-button"
@@ -944,10 +953,7 @@ const OwnerChat = () => {
                       />
                     </button>
 
-                    {/* CONVERSATION DETAILS */}
-
                     <div className="owner-conversation-details">
-
                       <div className="owner-conversation-top">
                         <strong className="owner-conversation-name">
                           {participantName}
@@ -975,36 +981,62 @@ const OwnerChat = () => {
                           </span>
                         )}
                       </div>
-
                     </div>
                   </div>
                 );
               })
             )}
-
           </div>
         </aside>
+
+        {/* RESIZABLE DIVIDER */}
+
+        <div
+          className="owner-chat-resizer"
+          onPointerDown={startResizing}
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize conversation list"
+          aria-valuemin={240}
+          aria-valuemax={600}
+          aria-valuenow={Math.round(sidebarWidth)}
+          tabIndex={0}
+          title="Drag to resize conversation list"
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft") {
+              setSidebarWidth((width) => Math.max(240, width - 20));
+            }
+
+            if (event.key === "ArrowRight") {
+              setSidebarWidth((width) => Math.min(600, width + 20));
+            }
+          }}
+        />
 
         {/* CHAT WINDOW */}
 
         <section className="owner-chat-window">
-
           {selectedConversation ? (
             <>
-
               {/* CHAT HEADER */}
 
               <div className="owner-chat-conversation-header">
+                <button
+                  type="button"
+                  className="owner-chat-mobile-back"
+                  onClick={backToConversations}
+                  aria-label="Back to conversations"
+                >
+                  ←
+                </button>
 
                 <button
                   type="button"
                   className="owner-chat-header-profile-button"
-                  onClick={() =>
-                    openParticipantProfile(selectedConversation)
-                  }
+                  onClick={() => openParticipantProfile(selectedConversation)}
                   title="View farmer profile"
                   aria-label={`View ${getParticipantName(
-                    selectedConversation
+                    selectedConversation,
                   )}'s profile`}
                 >
                   <ProfileAvatar
@@ -1014,23 +1046,18 @@ const OwnerChat = () => {
                 </button>
 
                 <div className="owner-chat-participant-info">
-                  <strong>
-                    {getParticipantName(selectedConversation)}
-                  </strong>
+                  <strong>{getParticipantName(selectedConversation)}</strong>
                   <small>Farmer</small>
                 </div>
 
                 {/* HEADER TOOLS */}
 
                 <div className="owner-chat-header-tools">
-
                   <input
                     type="search"
                     className="owner-chat-message-search"
                     value={messageSearch}
-                    onChange={(event) =>
-                      setMessageSearch(event.target.value)
-                    }
+                    onChange={(event) => setMessageSearch(event.target.value)}
                     placeholder="Search messages..."
                     aria-label="Search messages in this conversation"
                   />
@@ -1039,10 +1066,7 @@ const OwnerChat = () => {
                     type="button"
                     className="owner-chat-call-button audio-call"
                     onClick={() => call.startCall("audio")}
-                    disabled={
-                      !call.connected ||
-                      call.callState !== "idle"
-                    }
+                    disabled={!call.connected || call.callState !== "idle"}
                     title="Audio Call"
                   >
                     📞 <span>Audio</span>
@@ -1052,40 +1076,30 @@ const OwnerChat = () => {
                     type="button"
                     className="owner-chat-call-button video-call"
                     onClick={() => call.startCall("video")}
-                    disabled={
-                      !call.connected ||
-                      call.callState !== "idle"
-                    }
+                    disabled={!call.connected || call.callState !== "idle"}
                     title="Video Call"
                   >
                     🎥 <span>Video</span>
                   </button>
-
                 </div>
               </div>
 
               {/* MESSAGES */}
 
               <div className="owner-chat-messages">
-
                 {messagesLoading ? (
-                  <p className="owner-chat-info">
-                    Loading messages...
-                  </p>
+                  <p className="owner-chat-info">Loading messages...</p>
                 ) : messages.length === 0 ? (
                   <div className="owner-chat-empty">
                     <p>Start your conversation.</p>
                   </div>
                 ) : filteredMessages.length === 0 ? (
                   <div className="owner-chat-empty">
-                    <p>
-                      No messages match “{messageSearch}”.
-                    </p>
+                    <p>No messages match “{messageSearch}”.</p>
                   </div>
                 ) : (
                   filteredMessages.map((item) => {
-                    const isMine =
-                      Number(item.senderId) === Number(userId);
+                    const isMine = Number(item.senderId) === Number(userId);
 
                     return (
                       <div
@@ -1095,7 +1109,6 @@ const OwnerChat = () => {
                         }`}
                       >
                         <div className="owner-message-bubble">
-
                           {item.message && <p>{item.message}</p>}
 
                           {item.attachmentUrl && (
@@ -1114,7 +1127,6 @@ const OwnerChat = () => {
                               </span>
                             )}
                           </small>
-
                         </div>
                       </div>
                     );
@@ -1130,7 +1142,6 @@ const OwnerChat = () => {
                 className="owner-chat-input-area"
                 onSubmit={handleSendMessage}
               >
-
                 {selectedFile && (
                   <div className="owner-chat-selected-file">
                     <span>📎 {selectedFile.name}</span>
@@ -1146,7 +1157,6 @@ const OwnerChat = () => {
                 )}
 
                 <div className="owner-chat-message-composer">
-
                   <div
                     className="owner-chat-input-wrapper"
                     ref={emojiPickerRef}
@@ -1155,9 +1165,7 @@ const OwnerChat = () => {
                       ref={messageInputRef}
                       type="text"
                       value={message}
-                      onChange={(event) =>
-                        setMessage(event.target.value)
-                      }
+                      onChange={(event) => setMessage(event.target.value)}
                       placeholder="Type your message..."
                       maxLength={2000}
                       disabled={sending}
@@ -1189,13 +1197,9 @@ const OwnerChat = () => {
                     )}
                   </div>
 
-                  {/* SPEECH LANGUAGE */}
-
                   <select
                     value={speechLanguage}
-                    onChange={(event) =>
-                      setSpeechLanguage(event.target.value)
-                    }
+                    onChange={(event) => setSpeechLanguage(event.target.value)}
                     className="owner-chat-language-select"
                     disabled={sending || isListening}
                     aria-label="Speech language"
@@ -1204,8 +1208,6 @@ const OwnerChat = () => {
                     <option value="en-IN">EN</option>
                     <option value="hi-IN">HI</option>
                   </select>
-
-                  {/* ATTACHMENT */}
 
                   <label
                     htmlFor="owner-chat-file-upload"
@@ -1226,8 +1228,6 @@ const OwnerChat = () => {
                     hidden
                   />
 
-                  {/* VOICE TYPING */}
-
                   <button
                     type="button"
                     onClick={
@@ -1240,70 +1240,49 @@ const OwnerChat = () => {
                     }`}
                     disabled={sending}
                     title={
-                      isListening
-                        ? "Stop voice typing"
-                        : "Start voice typing"
+                      isListening ? "Stop voice typing" : "Start voice typing"
                     }
                     aria-label={
-                      isListening
-                        ? "Stop voice typing"
-                        : "Voice typing"
+                      isListening ? "Stop voice typing" : "Voice typing"
                     }
                   >
                     <span>{isListening ? "⏹" : "🎤"}</span>
                   </button>
 
-                  {/* SEND */}
-
                   <button
                     type="submit"
                     className="owner-chat-send-button"
-                    disabled={
-                      (!message.trim() && !selectedFile) ||
-                      sending
-                    }
+                    disabled={(!message.trim() && !selectedFile) || sending}
                     title="Send message"
                     aria-label="Send message"
                   >
                     <span>{sending ? "..." : "➤"}</span>
                   </button>
-
                 </div>
               </form>
-
             </>
           ) : (
             <div className="owner-chat-placeholder">
               <span>💬</span>
               <h3>Select a conversation</h3>
-              <p>
-                Choose a farmer to view and reply to messages.
-              </p>
+              <p>Choose a farmer to view and reply to messages.</p>
             </div>
           )}
-
         </section>
       </main>
 
       {/* ERROR */}
 
-      {error && (
-        <div className="owner-chat-error">
-          {error}
-        </div>
-      )}
+      {error && <div className="owner-chat-error">{error}</div>}
 
       {/* CALL PANEL */}
 
-      {selectedConversation && (
-        <CallPanel call={call} />
-      )}
+      {selectedConversation && <CallPanel call={call} />}
 
       {/* FARMER PROFILE MODAL */}
 
       {profileOpen && (
         <div className="owner-chat-profile-overlay">
-
           <div
             className="owner-chat-profile-modal"
             ref={profileModalRef}
@@ -1311,11 +1290,8 @@ const OwnerChat = () => {
             aria-modal="true"
             aria-labelledby="owner-chat-profile-title"
           >
-
             <div className="owner-chat-profile-header">
-              <h3 id="owner-chat-profile-title">
-                Farmer Profile
-              </h3>
+              <h3 id="owner-chat-profile-title">Farmer Profile</h3>
 
               <button
                 type="button"
@@ -1328,16 +1304,12 @@ const OwnerChat = () => {
               </button>
             </div>
 
-            {/* LOADING */}
-
             {profileLoading && (
               <div className="owner-chat-profile-loading">
                 <div className="owner-chat-profile-spinner" />
                 <p>Loading farmer profile...</p>
               </div>
             )}
-
-            {/* ERROR */}
 
             {!profileLoading && profileError && (
               <div className="owner-chat-profile-error">
@@ -1357,74 +1329,53 @@ const OwnerChat = () => {
               </div>
             )}
 
-            {/* PROFILE DETAILS */}
+            {!profileLoading && !profileError && participantProfile && (
+              <div className="owner-chat-profile-content">
+                <div className="owner-chat-profile-photo-section">
+                  <ProfileAvatar
+                    name={participantProfile.fullName || "Farmer"}
+                    image={participantProfile.profileImage}
+                    className="owner-chat-profile-photo"
+                  />
 
-            {!profileLoading &&
-              !profileError &&
-              participantProfile && (
-                <div className="owner-chat-profile-content">
+                  <h2>{participantProfile.fullName || "Farmer"}</h2>
 
-                  <div className="owner-chat-profile-photo-section">
-
-                    <ProfileAvatar
-                      name={participantProfile.fullName || "Farmer"}
-                      image={participantProfile.profileImage}
-                      className="owner-chat-profile-photo"
-                    />
-
-                    <h2>
-                      {participantProfile.fullName || "Farmer"}
-                    </h2>
-
-                    <span className="owner-chat-profile-role">
-                      {participantProfile.role || "FARMER"}
-                    </span>
-                  </div>
-
-                  <div className="owner-chat-profile-details">
-
-                    <h4>Contact Information</h4>
-
-                    {renderProfileField(
-                      "Mobile Number",
-                      participantProfile.mobile
-                    )}
-
-                    {renderProfileField(
-                      "Email Address",
-                      participantProfile.email
-                    )}
-
-                    <h4>Address Information</h4>
-
-                    {renderProfileField(
-                      "Village / Town",
-                      participantProfile.village
-                    )}
-
-                    {renderProfileField(
-                      "District",
-                      participantProfile.district
-                    )}
-
-                    {renderProfileField(
-                      "State",
-                      participantProfile.state
-                    )}
-
-                    {renderProfileField(
-                      "PIN Code",
-                      participantProfile.pincode
-                    )}
-
-                  </div>
+                  <span className="owner-chat-profile-role">
+                    {participantProfile.role || "FARMER"}
+                  </span>
                 </div>
-              )}
 
+                <div className="owner-chat-profile-details">
+                  <h4>Contact Information</h4>
+
+                  {renderProfileField(
+                    "Mobile Number",
+                    participantProfile.mobile,
+                  )}
+
+                  {renderProfileField(
+                    "Email Address",
+                    participantProfile.email,
+                  )}
+
+                  <h4>Address Information</h4>
+
+                  {renderProfileField(
+                    "Village / Town",
+                    participantProfile.village,
+                  )}
+
+                  {renderProfileField("District", participantProfile.district)}
+
+                  {renderProfileField("State", participantProfile.state)}
+
+                  {renderProfileField("PIN Code", participantProfile.pincode)}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
-
     </div>
   );
 };
