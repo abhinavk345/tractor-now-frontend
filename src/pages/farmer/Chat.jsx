@@ -134,7 +134,10 @@ const Chat = () => {
 
   const initialConversationId = searchParams.get("conversationId");
 
-  // Current user
+  // =========================================
+  // CURRENT USER
+  // =========================================
+
   let user = {};
 
   try {
@@ -145,7 +148,10 @@ const Chat = () => {
 
   const userId = user.id;
 
-  // Chat state
+  // =========================================
+  // CHAT STATE
+  // =========================================
+
   const [conversations, setConversations] = useState([]);
   const [selectedConversation, setSelectedConversation] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -165,36 +171,56 @@ const Chat = () => {
   const [speechLanguage, setSpeechLanguage] = useState("en-IN");
   const [isListening, setIsListening] = useState(false);
 
-  // Responsive sidebar width
+  // =========================================
+  // RESPONSIVE SIDEBAR
+  // =========================================
+
   const [sidebarWidth, setSidebarWidth] = useState(320);
+
   const isResizingRef = useRef(false);
   const chatMainRef = useRef(null);
 
-  // Profile state
+  // =========================================
+  // PROFILE STATE
+  // =========================================
+
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileError, setProfileError] = useState("");
   const [participantProfile, setParticipantProfile] = useState(null);
   const [profileConversation, setProfileConversation] = useState(null);
 
-  // Refs
+  // =========================================
+  // REFS
+  // =========================================
+
   const profileRequestRef = useRef(0);
   const fileInputRef = useRef(null);
   const messageInputRef = useRef(null);
   const emojiPickerRef = useRef(null);
   const recognitionRef = useRef(null);
-  const messagesEndRef = useRef(null);
+
+  // IMPORTANT:
+  // Scroll only the messages container.
+  // Do not use scrollIntoView(), because it can scroll the whole page.
+  const chatMessagesRef = useRef(null);
 
   const openedInitialConversationRef = useRef(null);
   const didLoadConversationsRef = useRef(false);
   const selectedConversationIdRef = useRef(null);
 
-  // WebRTC
+  // =========================================
+  // WEBRTC
+  // =========================================
+
   const call = useWebRTCCall({
     conversationId: selectedConversation?.id,
   });
 
-  // Participant details
+  // =========================================
+  // PARTICIPANT DETAILS
+  // =========================================
+
   const getParticipantName = (conversation) => {
     if (!conversation) return "Equipment Owner";
 
@@ -236,7 +262,10 @@ const Chat = () => {
     );
   };
 
-  // Open owner profile
+  // =========================================
+  // OPEN OWNER PROFILE
+  // =========================================
+
   const openParticipantProfile = async (conversation) => {
     if (!conversation) return;
 
@@ -283,7 +312,10 @@ const Chat = () => {
     }
   };
 
-  // Close owner profile
+  // =========================================
+  // CLOSE OWNER PROFILE
+  // =========================================
+
   const closeProfile = () => {
     profileRequestRef.current += 1;
     setProfileOpen(false);
@@ -293,7 +325,10 @@ const Chat = () => {
     setProfileConversation(null);
   };
 
-  // Sidebar resizing: mouse, pen and touch
+  // =========================================
+  // SIDEBAR RESIZING
+  // =========================================
+
   const startResizing = (event) => {
     if (window.matchMedia("(max-width: 768px)").matches) return;
 
@@ -336,7 +371,10 @@ const Chat = () => {
     };
   }, []);
 
-  // Time and message helpers
+  // =========================================
+  // TIME AND MESSAGE HELPERS
+  // =========================================
+
   const formatTime = (date) => {
     if (!date) return "";
 
@@ -386,7 +424,10 @@ const Chat = () => {
     return Math.max(0, Number(conversation.unreadCount || 0));
   };
 
-  // Search
+  // =========================================
+  // SEARCH
+  // =========================================
+
   const filteredConversations = conversations.filter((conversation) =>
     getParticipantName(conversation)
       .toLowerCase()
@@ -399,7 +440,10 @@ const Chat = () => {
       .includes(messageSearch.trim().toLowerCase())
   );
 
-  // Find latest message
+  // =========================================
+  // FIND LATEST MESSAGE
+  // =========================================
+
   const findLatestMessage = (messageList) => {
     if (!Array.isArray(messageList) || messageList.length === 0) {
       return null;
@@ -415,7 +459,10 @@ const Chat = () => {
     }, null);
   };
 
-  // Load conversations
+  // =========================================
+  // LOAD CONVERSATIONS
+  // =========================================
+
   const loadConversations = async () => {
     try {
       const data = await getConversations();
@@ -457,7 +504,10 @@ const Chat = () => {
     }
   };
 
-  // Load messages
+  // =========================================
+  // LOAD MESSAGES
+  // =========================================
+
   const loadMessages = async (conversationId, showLoader = false) => {
     try {
       if (showLoader) setMessagesLoading(true);
@@ -472,6 +522,7 @@ const Chat = () => {
       }
 
       const messageList = Array.isArray(data) ? data : [];
+
       setMessages(messageList);
 
       const latestMessage = findLatestMessage(messageList);
@@ -497,9 +548,17 @@ const Chat = () => {
     }
   };
 
-  // Open conversation
+  // =========================================
+  // OPEN CONVERSATION
+  // =========================================
+
   const openConversation = (conversation) => {
     selectedConversationIdRef.current = conversation.id;
+
+    // Reset the previous message scroll position.
+    if (chatMessagesRef.current) {
+      chatMessagesRef.current.scrollTop = 0;
+    }
 
     setConversations((previous) =>
       previous.map((item) =>
@@ -528,9 +587,13 @@ const Chat = () => {
     loadMessages(conversation.id, true);
   };
 
-  // Return to conversation list on mobile
+  // =========================================
+  // BACK TO CONVERSATION LIST
+  // =========================================
+
   const backToConversations = () => {
     selectedConversationIdRef.current = null;
+
     setSelectedConversation(null);
     setMessages([]);
     setMessageSearch("");
@@ -543,7 +606,10 @@ const Chat = () => {
     }
   };
 
-  // Authentication and initial load
+  // =========================================
+  // AUTHENTICATION AND INITIAL LOAD
+  // =========================================
+
   useEffect(() => {
     if (!userId) {
       navigate("/login", { replace: true });
@@ -556,7 +622,10 @@ const Chat = () => {
     }
   }, [userId, navigate]);
 
-  // Open conversation from URL
+  // =========================================
+  // OPEN CONVERSATION FROM URL
+  // =========================================
+
   useEffect(() => {
     if (!initialConversationId || conversations.length === 0) {
       return;
@@ -578,20 +647,32 @@ const Chat = () => {
     }
   }, [initialConversationId, conversations]);
 
-  // Auto scroll to latest message
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({
-      behavior: "smooth",
-      block: "end",
-    });
-  }, [messages]);
+  // =========================================
+  // AUTO SCROLL - IMPORTANT FIX
+  // =========================================
 
-  // Speech recognition cleanup
+  useEffect(() => {
+    const container = chatMessagesRef.current;
+
+    if (!container) return;
+
+    // Scroll only the message container.
+    // This prevents the browser page from moving.
+    container.scrollTop = container.scrollHeight;
+  }, [messages, messagesLoading]);
+
+  // =========================================
+  // SPEECH RECOGNITION CLEANUP
+  // =========================================
+
   useEffect(() => {
     return () => recognitionRef.current?.stop();
   }, []);
 
-  // Speech recognition
+  // =========================================
+  // SPEECH RECOGNITION
+  // =========================================
+
   const startSpeechRecognition = () => {
     const SpeechRecognition =
       window.SpeechRecognition ||
@@ -646,7 +727,10 @@ const Chat = () => {
     setIsListening(false);
   };
 
-  // Close emoji picker on outside click
+  // =========================================
+  // CLOSE EMOJI PICKER ON OUTSIDE CLICK
+  // =========================================
+
   useEffect(() => {
     if (!showEmojiPicker) return;
 
@@ -663,7 +747,10 @@ const Chat = () => {
     };
   }, [showEmojiPicker]);
 
-  // File selection
+  // =========================================
+  // FILE SELECTION
+  // =========================================
+
   const handleFileSelection = (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -696,7 +783,10 @@ const Chat = () => {
     }
   };
 
-  // Emoji handler
+  // =========================================
+  // EMOJI HANDLER
+  // =========================================
+
   const handleEmojiClick = (emojiData) => {
     const emoji = emojiData.emoji;
 
@@ -710,7 +800,10 @@ const Chat = () => {
     messageInputRef.current?.focus();
   };
 
-  // Send message
+  // =========================================
+  // SEND MESSAGE
+  // =========================================
+
   const handleSendMessage = async (event) => {
     event.preventDefault();
 
@@ -766,7 +859,15 @@ const Chat = () => {
     }
   };
 
+  // =========================================
+  // AUTH CHECK
+  // =========================================
+
   if (!userId) return null;
+
+  // =========================================
+  // RENDER
+  // =========================================
 
   return (
     <div className="chat-page">
@@ -795,6 +896,10 @@ const Chat = () => {
           "--chat-sidebar-width": `${sidebarWidth}px`,
         }}
       >
+        {/* =========================================
+            SIDEBAR
+        ========================================= */}
+
         <aside className="chat-sidebar">
           <div className="chat-sidebar-heading">
             <h3>Conversations</h3>
@@ -929,6 +1034,10 @@ const Chat = () => {
           </div>
         </aside>
 
+        {/* =========================================
+            SIDEBAR RESIZER
+        ========================================= */}
+
         <div
           className="chat-resizer"
           role="separator"
@@ -948,17 +1057,23 @@ const Chat = () => {
           }}
         />
 
+        {/* =========================================
+            CHAT WINDOW
+        ========================================= */}
+
         <section className="chat-window">
           {selectedConversation ? (
             <>
+              {/* Conversation header */}
+
               <div className="chat-conversation-header">
                 <button
-                  type="button"
-                  className="chat-mobile-back"
-                  onClick={backToConversations}
-                >
-                  ← <span>Conversations</span>
-                </button>
+  type="button"
+  className="chat-back-button"
+  onClick={backToConversations}
+>
+  <span aria-hidden="true">&lt;</span>
+</button>
 
                 <button
                   type="button"
@@ -1022,7 +1137,15 @@ const Chat = () => {
                 </div>
               </div>
 
-              <div className="chat-messages">
+              {/* =========================================
+                  MESSAGE LIST
+                  IMPORTANT: ref is attached here.
+              ========================================= */}
+
+              <div
+                className="chat-messages"
+                ref={chatMessagesRef}
+              >
                 {messagesLoading ? (
                   <p className="chat-info">Loading messages...</p>
                 ) : messages.length === 0 ? (
@@ -1071,9 +1194,12 @@ const Chat = () => {
                     );
                   })
                 )}
-
-                <div ref={messagesEndRef} />
               </div>
+
+              {/* =========================================
+                  MESSAGE COMPOSER
+                  Stays outside the scrolling message list.
+              ========================================= */}
 
               <form
                 className="chat-input-area"
@@ -1221,6 +1347,10 @@ const Chat = () => {
         </section>
       </main>
 
+      {/* =========================================
+          ERROR MESSAGE
+      ========================================= */}
+
       {error && (
         <div className="chat-error" role="alert">
           {error}
@@ -1234,9 +1364,16 @@ const Chat = () => {
         </div>
       )}
 
+      {/* =========================================
+          WEBRTC CALL PANEL
+      ========================================= */}
+
       {selectedConversation && <CallPanel call={call} />}
 
-      {/* Shared profile modal: same UI as Owner Chat */}
+      {/* =========================================
+          PARTICIPANT PROFILE MODAL
+      ========================================= */}
+
       <ParticipantProfileModal
         open={profileOpen}
         loading={profileLoading}

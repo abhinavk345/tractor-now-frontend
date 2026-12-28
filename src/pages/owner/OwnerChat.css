@@ -1492,3 +1492,70 @@ body.owner-chat-resizing * {
   min-width: 240px;
   max-width: 600px;
 }
+
+/* =========================================
+   OWNER CHAT HEADER VISIBILITY FIX
+========================================= */
+
+.owner-chat-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: calc(100vh - 101px);
+  height: calc(100dvh - 101px);
+  min-height: 0;
+  overflow: hidden;
+  box-sizing: border-box;
+}
+
+.owner-chat-page .chat-header {
+  position: relative;
+  top: auto;
+  flex-shrink: 0;
+  z-index: 10;
+}
+
+.owner-chat-page .chat-main {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.owner-chat-page .chat-window {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.owner-chat-page .chat-conversation-header {
+  position: relative;
+  top: auto;
+  z-index: 5;
+  flex-shrink: 0;
+  min-height: 64px;
+  background: #fff;
+}
+
+.owner-chat-page .chat-messages {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.owner-chat-page .chat-input-area {
+  flex-shrink: 0;
+  position: relative;
+  z-index: 5;
+}
+
+@media (max-width: 768px) {
+  .owner-chat-page {
+    height: calc(100dvh - 76px);
+  }
+
+  .owner-chat-page .chat-conversation-header {
+    min-height: 60px;
+  }
+}
