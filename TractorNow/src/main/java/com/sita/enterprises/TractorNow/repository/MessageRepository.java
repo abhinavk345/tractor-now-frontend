@@ -47,4 +47,8 @@ public interface MessageRepository
             MessageStatus status
     );
 
+    List<Message> findByIdInAndConversationId(
+            List<Long> ids,
+            Long conversationId
+    );
 }

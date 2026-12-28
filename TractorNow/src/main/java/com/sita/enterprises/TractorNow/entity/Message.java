@@ -3,6 +3,8 @@ package com.sita.enterprises.TractorNow.entity;
 import com.sita.enterprises.TractorNow.enums.MessageStatus;
 import jakarta.persistence.*;
 import lombok.*;
+import java.util.HashSet;
+import java.util.Set;
 
 import java.time.LocalDateTime;
 
@@ -36,4 +38,18 @@ public class Message {
     private MessageStatus status;
 
     private LocalDateTime createdAt;
+
+    //for deletion
+    @Column(nullable = false)
+    @Builder.Default
+    private boolean deletedForEveryone = false;
+
+    @ElementCollection
+    @CollectionTable(
+            name = "message_hidden_for_users",
+            joinColumns = @JoinColumn(name = "message_id")
+    )
+    @Column(name = "user_id")
+    @Builder.Default
+    private Set<Long> hiddenForUserIds = new HashSet<>();
 }

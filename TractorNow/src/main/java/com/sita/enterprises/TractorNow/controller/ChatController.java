@@ -11,6 +11,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.List;
 import java.util.Map;
 
 @RestController
@@ -140,6 +141,57 @@ public class ChatController {
                         getCurrentUserId(),
                         message,
                         file
+                )
+        );
+    }
+
+    @PostMapping(
+            "/conversations/{conversationId}/messages/delete"
+    )
+    public ResponseEntity<?> deleteMessages(
+            @PathVariable Long conversationId,
+            @RequestBody Map<String, Object> request
+    ) {
+
+        Long userId = getCurrentUserId();
+
+        Object rawIds = request.get("messageIds");
+
+        if (!(rawIds instanceof List<?> ids)) {
+            return ResponseEntity.badRequest().body(
+                    Map.of(
+                            "success", false,
+                            "message", "Message IDs are required"
+                    )
+            );
+        }
+
+        List<Long> messageIds;
+
+        try {
+            messageIds = ids.stream()
+                    .map(id -> Long.valueOf(String.valueOf(id)))
+                    .toList();
+
+        } catch (NumberFormatException ex) {
+            return ResponseEntity.badRequest().body(
+                    Map.of(
+                            "success", false,
+                            "message", "Invalid message IDs"
+                    )
+            );
+        }
+
+        boolean deleteForEveryone = Boolean.TRUE.equals(
+                request.get("deleteForEveryone")
+        );
+
+        return ResponseEntity.ok(
+                chatService.deleteMessages(
+                        conversationId,
+                        userId,
+                        messageIds,
+                        deleteForEveryone
                 )
         );
     }

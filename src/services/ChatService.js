@@ -134,3 +134,19 @@ export const getFarmerProfile = (userId) =>
 
 export const getOwnerProfile = (userId) =>
   fetchChatProfile(userId, "owner-profile");
+
+export const deleteMessages = async (
+  conversationId,
+  messageIds,
+  deleteForEveryone = false
+) => {
+  const response = await chatApi.post(
+    `/conversations/${conversationId}/messages/delete`,
+    {
+      messageIds,
+      deleteForEveryone,
+    }
+  );
+
+  return response.data;
+};

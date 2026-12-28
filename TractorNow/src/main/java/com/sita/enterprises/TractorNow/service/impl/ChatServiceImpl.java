@@ -16,15 +16,15 @@ import lombok.RequiredArgsConstructor;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.stream.Collectors;
-import org.springframework.web.multipart.MultipartFile;
-
 
 @Service
 @RequiredArgsConstructor
@@ -32,14 +32,200 @@ import org.springframework.web.multipart.MultipartFile;
 public class ChatServiceImpl implements ChatService {
 
     private final ConversationRepository conversationRepository;
-
     private final MessageRepository messageRepository;
-
     private final UserRepository userRepository;
-
     private final ChatAttachmentStorageService chatAttachmentStorageService;
+
     // ==========================================
     // CREATE OR GET EXISTING CONVERSATION
+    // ==========================================
+
+    @Override
+    public Object createConversation(Long farmerId, Long ownerId) {
+
+        validateId(farmerId, "Farmer ID");
+        validateId(ownerId, "Owner ID");
+
+        User farmer = findUser(farmerId);
+        User owner = findUser(ownerId);
+
+        if (farmer.getRole() != UserRole.FARMER) {
+            throw new IllegalArgumentException("Invalid farmer");
+        }
+
+        if (owner.getRole() != UserRole.EQUIPMENT_OWNER) {
+            throw new IllegalArgumentException("Invalid equipment owner");
+        }
+
+        return conversationRepository
+                .findByFarmerIdAndOwnerId(farmerId, ownerId)
+                .map(conversation ->
+                        toConversationResponse(conversation, farmerId))
+                .orElseGet(() ->
+                        createNewConversation(farmer, owner));
+    }
+
+    private Map<String, Object> createNewConversation(
+            User farmer,
+            User owner
+    ) {
+
+        LocalDateTime now = LocalDateTime.now();
+
+        Conversation conversation = Conversation.builder()
+                .farmer(farmer)
+                .owner(owner)
+                .createdAt(now)
+                .updatedAt(now)
+                .build();
+
+        Conversation savedConversation =
+                conversationRepository.save(conversation);
+
+        return toConversationResponse(savedConversation, farmer.getId());
+    }
+
+    // ==========================================
+    // GET ALL USER CONVERSATIONS
+    // ==========================================
+
+    @Override
+    @Transactional(readOnly = true)
+    public Object getConversations(Long userId) {
+
+        validateId(userId, "User ID");
+
+        User user = findUser(userId);
+
+        System.out.println("========== CHAT DEBUG ==========");
+        System.out.println("Logged-in User ID: " + user.getId());
+        System.out.println("Logged-in User Name: " + user.getFullName());
+        System.out.println("Logged-in User Role: " + user.getRole());
+
+        var conversations =
+                conversationRepository.findByFarmerIdOrOwnerId(
+                        userId, userId
+                );
+
+        System.out.println("Conversations Found: " + conversations.size());
+
+        conversations.forEach(conversation ->
+                System.out.println(
+                        "Conversation ID: " + conversation.getId()
+                                + " | Farmer ID: "
+                                + conversation.getFarmer().getId()
+                                + " | Owner ID: "
+                                + conversation.getOwner().getId()
+                )
+        );
+
+        System.out.println("================================");
+
+        return conversations.stream()
+                .map(conversation ->
+                        toConversationResponse(conversation, userId))
+                .toList();
+    }
+
+    // ==========================================
+    // GET MESSAGES WITHOUT USER ID
+    // ==========================================
+
+    @Override
+    @Transactional(readOnly = true)
+    public Object getMessages(Long conversationId) {
+
+        validateId(conversationId, "Conversation ID");
+
+        if (!conversationRepository.existsById(conversationId)) {
+            throw new IllegalArgumentException(
+                    "Conversation not found"
+            );
+        }
+
+        List<Message> conversationMessages =
+                messageRepository.findByConversationIdOrderByCreatedAtAsc(
+                        conversationId
+                );
+
+        // A user ID is unavailable here, so only global deletions
+        // can be filtered.
+        return conversationMessages.stream()
+                .filter(message -> !message.isDeletedForEveryone())
+                .map(this::toMessageResponse)
+                .collect(Collectors.toList());
+    }
+
+    // ==========================================
+    // SEND MESSAGE
+    // ==========================================
+
+    @Override
+    public Object sendMessage(
+            Long conversationId,
+            Long senderId,
+            String message
+    ) {
+
+        validateId(conversationId, "Conversation ID");
+        validateId(senderId, "Sender ID");
+
+        if (message == null || message.isBlank()) {
+            throw new IllegalArgumentException(
+                    "Message cannot be empty"
+            );
+        }
+
+        String trimmedMessage = message.trim();
+
+        if (trimmedMessage.length() > 2000) {
+            throw new IllegalArgumentException(
+                    "Message cannot exceed 2000 characters"
+            );
+        }
+
+        Conversation conversation = conversationRepository
+                .findById(conversationId)
+                .orElseThrow(() ->
+                        new IllegalArgumentException(
+                                "Conversation not found"
+                        )
+                );
+
+        User sender = findUser(senderId);
+
+        boolean isFarmer =
+                conversation.getFarmer().getId().equals(senderId);
+
+        boolean isOwner =
+                conversation.getOwner().getId().equals(senderId);
+
+        if (!isFarmer && !isOwner) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "User is not part of this conversation"
+            );
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+
+        Message newMessage = Message.builder()
+                .conversation(conversation)
+                .sender(sender)
+                .message(trimmedMessage)
+                .status(MessageStatus.SENT)
+                .createdAt(now)
+                .build();
+
+        conversation.setUpdatedAt(now);
+        conversationRepository.save(conversation);
+
+        Message savedMessage = messageRepository.save(newMessage);
+
+        return toMessageResponse(savedMessage);
+    }
+
+    // ==========================================
+    // SEND ATTACHMENT
     // ==========================================
 
     @Override
@@ -91,7 +277,6 @@ public class ChatServiceImpl implements ChatService {
             );
         }
 
-        // Store attachment only after checking conversation access.
         String attachmentUrl = null;
 
         if (file != null && !file.isEmpty()) {
@@ -116,245 +301,54 @@ public class ChatServiceImpl implements ChatService {
         conversation.setUpdatedAt(now);
         conversationRepository.save(conversation);
 
-        Message savedMessage =
-                messageRepository.save(newMessage);
-
-        return toMessageResponse(savedMessage);
-    }
-
-    @Override
-    public Object createConversation(
-            Long farmerId,
-            Long ownerId
-    ) {
-
-        validateId(farmerId, "Farmer ID");
-        validateId(ownerId, "Owner ID");
-
-        User farmer = findUser(farmerId);
-        User owner = findUser(ownerId);
-
-        if (farmer.getRole() != UserRole.FARMER) {
-            throw new IllegalArgumentException(
-                    "Invalid farmer"
-            );
-        }
-
-        if (owner.getRole() != UserRole.EQUIPMENT_OWNER) {
-            throw new IllegalArgumentException(
-                    "Invalid equipment owner"
-            );
-        }
-
-        // Return existing conversation if available
-        return conversationRepository
-                .findByFarmerIdAndOwnerId(farmerId, ownerId)
-                .map(conversation -> toConversationResponse(conversation, farmerId))
-                .orElseGet(() ->
-                        createNewConversation(farmer, owner)
-                );
-    }
-
-    private Map<String, Object> createNewConversation(
-            User farmer,
-            User owner
-    ) {
-
-        LocalDateTime now = LocalDateTime.now();
-
-        Conversation conversation = Conversation.builder()
-                .farmer(farmer)
-                .owner(owner)
-                .createdAt(now)
-                .updatedAt(now)
-                .build();
-
-        Conversation savedConversation =
-                conversationRepository.save(conversation);
-
-        return toConversationResponse(savedConversation, farmer.getId());
-    }
-
-    // ==========================================
-    // GET ALL USER CONVERSATIONS
-    // ==========================================
-
-//    @Override
-//    @Transactional(readOnly = true)
-//    public Object getConversations(Long userId) {
-//
-//        validateId(userId, "User ID");
-//
-//        findUser(userId);
-//
-//        return conversationRepository
-//                .findByFarmerIdOrOwnerId(userId, userId)
-//                .stream()
-//                .map(this::toConversationResponse)
-//                .toList();
-//    }
-
-    @Override
-    @Transactional(readOnly = true)
-    public Object getConversations(Long userId) {
-
-        validateId(userId, "User ID");
-
-        User user = findUser(userId);
-
-        System.out.println("========== CHAT DEBUG ==========");
-        System.out.println("Logged-in User ID: " + user.getId());
-        System.out.println("Logged-in User Name: " + user.getFullName());
-        System.out.println("Logged-in User Role: " + user.getRole());
-
-        var conversations =
-                conversationRepository.findByFarmerIdOrOwnerId(userId, userId);
-
-        System.out.println("Conversations Found: " + conversations.size());
-
-        conversations.forEach(conversation -> {
-            System.out.println(
-                    "Conversation ID: " + conversation.getId()
-                            + " | Farmer ID: " + conversation.getFarmer().getId()
-                            + " | Owner ID: " + conversation.getOwner().getId()
-            );
-        });
-
-        System.out.println("================================");
-
-        return conversations.stream()
-                .map(conversation -> toConversationResponse(conversation, userId))
-                .toList();
-    }
-    // ==========================================
-    // GET CONVERSATION MESSAGES
-    // ==========================================
-
-    @Override
-    @Transactional(readOnly = true)
-    public Object getMessages(Long conversationId) {
-
-        validateId(conversationId, "Conversation ID");
-
-        if (!conversationRepository.existsById(conversationId)) {
-            throw new IllegalArgumentException(
-                    "Conversation not found"
-            );
-        }
-
-        return messageRepository
-                .findByConversationIdOrderByCreatedAtAsc(
-                        conversationId
-                )
-                .stream()
-                .map(this::toMessageResponse)
-                .toList();
-    }
-
-    // ==========================================
-    // SEND MESSAGE
-    // ==========================================
-
-    @Override
-    public Object sendMessage(
-            Long conversationId,
-            Long senderId,
-            String message
-    ) {
-
-        validateId(conversationId, "Conversation ID");
-        validateId(senderId, "Sender ID");
-
-        if (message == null || message.isBlank()) {
-            throw new IllegalArgumentException(
-                    "Message cannot be empty"
-            );
-        }
-
-        String trimmedMessage = message.trim();
-
-        if (trimmedMessage.length() > 2000) {
-            throw new IllegalArgumentException(
-                    "Message cannot exceed 2000 characters"
-            );
-        }
-
-        Conversation conversation =
-                conversationRepository
-                        .findById(conversationId)
-                        .orElseThrow(() ->
-                                new IllegalArgumentException(
-                                        "Conversation not found"
-                                )
-                        );
-
-        User sender = findUser(senderId);
-
-        // Only conversation participants can send messages
-        boolean isFarmer =
-                conversation.getFarmer()
-                        .getId()
-                        .equals(senderId);
-
-        boolean isOwner =
-                conversation.getOwner()
-                        .getId()
-                        .equals(senderId);
-
-        if (!isFarmer && !isOwner) {
-            throw new IllegalArgumentException(
-                    "User is not part of this conversation"
-            );
-        }
-
-        LocalDateTime now = LocalDateTime.now();
-
-        Message newMessage = Message.builder()
-                .conversation(conversation)
-                .sender(sender)
-                .message(trimmedMessage)
-                .status(MessageStatus.SENT)
-                .createdAt(now)
-                .build();
-
-        conversation.setUpdatedAt(now);
-
-        conversationRepository.save(conversation);
-
-        Message savedMessage =
-                messageRepository.save(newMessage);
+        Message savedMessage = messageRepository.save(newMessage);
 
         return toMessageResponse(savedMessage);
     }
 
     // ==========================================
-    // MARK MESSAGE AS READ
+    // GET MESSAGES WITH USER ID
+    // MARK INCOMING MESSAGES AS READ
     // ==========================================
-
 
     @Override
     public Object getMessages(Long conversationId, Long userId) {
 
+        validateId(conversationId, "Conversation ID");
+        validateId(userId, "User ID");
+
         Conversation conversation = conversationRepository
                 .findById(conversationId)
                 .orElseThrow(() ->
-                        new NoSuchElementException("Conversation not found"));
+                        new NoSuchElementException(
+                                "Conversation not found"
+                        )
+                );
 
-        if (!conversation.getFarmer().getId().equals(userId)
-                && !conversation.getOwner().getId().equals(userId)) {
+        boolean participant =
+                conversation.getFarmer().getId().equals(userId)
+                        || conversation.getOwner().getId().equals(userId);
+
+        if (!participant) {
             throw new org.springframework.security.access.AccessDeniedException(
                     "You are not a participant in this conversation"
             );
         }
 
         List<Message> conversationMessages =
-                messageRepository.findByConversationIdOrderByCreatedAtAsc(conversationId);
+                messageRepository.findByConversationIdOrderByCreatedAtAsc(
+                        conversationId
+                );
 
-        // Opening a conversation marks incoming messages as read in one batch.
         boolean changed = false;
+
         for (Message message : conversationMessages) {
-            if (!message.getSender().getId().equals(userId)
+
+            if (!message.isDeletedForEveryone()
+                    && !message.getHiddenForUserIds().contains(userId)
+                    && !message.getSender().getId().equals(userId)
                     && message.getStatus() != MessageStatus.READ) {
+
                 message.setStatus(MessageStatus.READ);
                 changed = true;
             }
@@ -365,23 +359,144 @@ public class ChatServiceImpl implements ChatService {
         }
 
         return conversationMessages.stream()
+                .filter(message ->
+                        !message.isDeletedForEveryone()
+                                && !message.getHiddenForUserIds().contains(userId)
+                )
                 .map(this::toMessageResponse)
                 .collect(Collectors.toList());
     }
 
+    // ==========================================
+    // DELETE SELECTED MESSAGES
+    // DELETE FOR ME / DELETE FOR EVERYONE
+    // ==========================================
 
+    @Override
+    public Object deleteMessages(
+            Long conversationId,
+            Long userId,
+            List<Long> messageIds,
+            boolean deleteForEveryone
+    ) {
+
+        validateId(conversationId, "Conversation ID");
+        validateId(userId, "User ID");
+
+        if (messageIds == null || messageIds.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Select at least one message"
+            );
+        }
+
+        if (messageIds.size() > 500) {
+            throw new IllegalArgumentException(
+                    "Maximum 500 messages can be deleted at once"
+            );
+        }
+
+        Conversation conversation = conversationRepository
+                .findById(conversationId)
+                .orElseThrow(() ->
+                        new NoSuchElementException(
+                                "Conversation not found"
+                        )
+                );
+
+        boolean participant =
+                conversation.getFarmer().getId().equals(userId)
+                        || conversation.getOwner().getId().equals(userId);
+
+        if (!participant) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "You are not a participant in this conversation"
+            );
+        }
+
+        List<Long> uniqueIds = messageIds.stream()
+                .filter(id -> id != null && id > 0)
+                .distinct()
+                .toList();
+
+        if (uniqueIds.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Invalid message IDs"
+            );
+        }
+
+        List<Message> selectedMessages =
+                messageRepository.findByIdInAndConversationId(
+                        uniqueIds,
+                        conversationId
+                );
+
+        if (selectedMessages.size() != uniqueIds.size()) {
+            throw new IllegalArgumentException(
+                    "One or more messages are invalid"
+            );
+        }
+
+        int hiddenForMe = 0;
+        int deletedForEveryoneCount = 0;
+
+        for (Message item : selectedMessages) {
+
+            if (item.isDeletedForEveryone()
+                    || item.getHiddenForUserIds().contains(userId)) {
+                continue;
+            }
+
+            boolean isOwnMessage =
+                    item.getSender().getId().equals(userId);
+
+            if (deleteForEveryone && isOwnMessage) {
+
+                // Delete globally using soft deletion.
+                item.setDeletedForEveryone(true);
+                item.setMessage(null);
+                item.setAttachmentUrl(null);
+
+                deletedForEveryoneCount++;
+
+            } else {
+
+                // Hide only for the current user.
+                item.getHiddenForUserIds().add(userId);
+
+                hiddenForMe++;
+            }
+        }
+
+        messageRepository.saveAll(selectedMessages);
+
+        return Map.of(
+                "success", true,
+                "hiddenForMe", hiddenForMe,
+                "deletedForEveryone", deletedForEveryoneCount,
+                "requestedCount", uniqueIds.size()
+        );
+    }
+
+    // ==========================================
+    // MARK MESSAGE AS READ
+    // ==========================================
 
     @Override
     public Object markMessageRead(Long messageId, Long userId) {
 
+        validateId(messageId, "Message ID");
+        validateId(userId, "User ID");
+
         Message message = messageRepository.findById(messageId)
                 .orElseThrow(() ->
-                        new NoSuchElementException("Message not found"));
+                        new NoSuchElementException("Message not found")
+                );
 
         Conversation conversation = message.getConversation();
 
         if (!conversation.getFarmer().getId().equals(userId)
                 && !conversation.getOwner().getId().equals(userId)) {
+
             throw new org.springframework.security.access.AccessDeniedException(
                     "You are not a participant"
             );
@@ -391,6 +506,11 @@ public class ChatServiceImpl implements ChatService {
             throw new org.springframework.security.access.AccessDeniedException(
                     "You cannot mark your own message as read"
             );
+        }
+
+        if (message.isDeletedForEveryone()
+                || message.getHiddenForUserIds().contains(userId)) {
+            throw new NoSuchElementException("Message not found");
         }
 
         message.setStatus(MessageStatus.READ);
@@ -438,109 +558,75 @@ public class ChatServiceImpl implements ChatService {
 
         response.put("id", conversation.getId());
 
-        response.put(
-                "farmerId",
-                conversation.getFarmer().getId()
-        );
+        response.put("farmerId",
+                conversation.getFarmer().getId());
 
-        response.put(
-                "farmerName",
-                conversation.getFarmer().getFullName()
-        );
+        response.put("farmerName",
+                conversation.getFarmer().getFullName());
 
-        response.put(
-                "farmerProfileImage",
-                conversation.getFarmer().getProfileImage()
-        );
+        response.put("farmerProfileImage",
+                conversation.getFarmer().getProfileImage());
 
-        response.put(
-                "ownerId",
-                conversation.getOwner().getId()
-        );
+        response.put("ownerId",
+                conversation.getOwner().getId());
 
-        response.put(
-                "ownerName",
-                conversation.getOwner().getFullName()
-        );
+        response.put("ownerName",
+                conversation.getOwner().getFullName());
 
-        response.put(
-                "ownerProfileImage",
-                conversation.getOwner().getProfileImage()
-        );
+        response.put("ownerProfileImage",
+                conversation.getOwner().getProfileImage());
 
-        response.put(
-                "updatedAt",
-                conversation.getUpdatedAt()
-        );
+        response.put("updatedAt",
+                conversation.getUpdatedAt());
 
-        response.put(
-                "messageCount",
+        response.put("messageCount",
                 messageRepository.countMessagesByConversationId(
                         conversation.getId()
-                )
-        );
+                ));
 
-        response.put(
-                "unreadCount",
+        response.put("unreadCount",
                 messageRepository.countUnreadMessages(
                         conversation.getId(),
                         currentUserId,
                         MessageStatus.READ
-                )
-        );
+                ));
 
         return response;
     }
-
 
     // ==========================================
     // MESSAGE RESPONSE
     // ==========================================
 
-    private Map<String, Object> toMessageResponse(
-            Message message
-    ) {
+    private Map<String, Object> toMessageResponse(Message message) {
 
         Map<String, Object> response = new HashMap<>();
 
-        response.put(
-                "id",
-                message.getId()
-        );
+        response.put("id", message.getId());
 
-        response.put(
-                "conversationId",
-                message.getConversation().getId()
-        );
+        response.put("conversationId",
+                message.getConversation().getId());
 
-        response.put(
-                "senderId",
-                message.getSender().getId()
-        );
+        response.put("senderId",
+                message.getSender().getId());
 
-        response.put(
-                "senderName",
-                message.getSender().getFullName()
-        );
+        response.put("senderName",
+                message.getSender().getFullName());
 
-        response.put(
-                "message",
-                message.getMessage()
-        );
+        response.put("message",
+                message.getMessage());
 
-        response.put(
-                "status",
-                message.getStatus()
-        );
+        response.put("status",
+                message.getStatus());
 
-        response.put(
-                "createdAt",
-                message.getCreatedAt()
-        );
-        response.put(
-                "attachmentUrl",
-                message.getAttachmentUrl()
-        );
+        response.put("createdAt",
+                message.getCreatedAt());
+
+        response.put("attachmentUrl",
+                message.getAttachmentUrl());
+
+        response.put("deletedForEveryone",
+                message.isDeletedForEveryone());
 
         return response;
     }

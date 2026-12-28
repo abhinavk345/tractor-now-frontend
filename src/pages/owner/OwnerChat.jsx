@@ -1,10 +1,10 @@
-
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import useWebRTCCall from "../../hooks/useWebRTCCall";
 import CallPanel from "../../components/chat/CallPanel.jsx";
 import EmojiPicker from "emoji-picker-react";
 import ParticipantProfileModal from "../../components/chat/ParticipantProfileModal";
+import Swal from "sweetalert2";
 
 import {
   getConversations,
@@ -12,6 +12,7 @@ import {
   sendMessage,
   sendAttachment,
   getFarmerProfile,
+  deleteMessages,
 } from "../../services/ChatService";
 
 import "./OwnerChat.css";
@@ -173,6 +174,10 @@ const OwnerChat = () => {
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
 
   const [lastMessages, setLastMessages] = useState({});
+
+  const [selectedMessageIds, setSelectedMessageIds] = useState([]);
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [deletingMessages, setDeletingMessages] = useState(false);
 
   const [selectedFile, setSelectedFile] = useState(null);
   const [speechLanguage, setSpeechLanguage] = useState("en-IN");
@@ -341,7 +346,7 @@ const OwnerChat = () => {
       setProfileError(
         err.response?.data?.message ||
           err.message ||
-          "Unable to load farmer profile."
+          "Unable to load farmer profile.",
       );
     } finally {
       if (requestId === profileRequestRef.current) {
@@ -350,6 +355,146 @@ const OwnerChat = () => {
     }
   };
 
+  const toggleMessageSelection = (messageId) => {
+    setSelectedMessageIds((previous) =>
+      previous.includes(messageId)
+        ? previous.filter((id) => id !== messageId)
+        : [...previous, messageId],
+    );
+  };
+
+  const selectAllMessages = () => {
+    setSelectedMessageIds(messages.map((item) => item.id));
+  };
+
+  const clearMessageSelection = () => {
+    setSelectedMessageIds([]);
+    setSelectionMode(false);
+  };
+
+  const isAllMessagesSelected =
+    messages.length > 0 && selectedMessageIds.length === messages.length;
+
+  const handleDeleteSelectedMessages = async () => {
+    if (
+      !selectedConversation ||
+      selectedMessageIds.length === 0 ||
+      deletingMessages
+    ) {
+      return;
+    }
+
+    const selectedMessages = messages.filter((item) =>
+      selectedMessageIds.includes(item.id),
+    );
+
+    const ownMessages = selectedMessages.filter(
+      (item) => Number(item.senderId) === Number(userId),
+    );
+
+    const receivedMessages = selectedMessages.length - ownMessages.length;
+
+    const count = selectedMessages.length;
+
+    const confirmation = await Swal.fire({
+      title: `Delete ${count} selected ${
+        count === 1 ? "message" : "messages"
+      }?`,
+
+      html: `
+      <div style="text-align:left">
+        <p>Choose how you want to delete these messages.</p>
+
+        <p>
+          <strong>Delete for me:</strong>
+          Hide all selected messages only from your chat.
+        </p>
+
+        <p>
+          <strong>Delete for everyone:</strong>
+          Hide your sent messages from both participants.
+        </p>
+
+        ${
+          receivedMessages > 0
+            ? `<p style="color:#d97706">
+                ${receivedMessages} received messages will
+                only be deleted for you.
+              </p>`
+            : ""
+        }
+      </div>
+    `,
+
+      icon: "warning",
+
+      showCancelButton: true,
+
+      showDenyButton: true,
+
+      confirmButtonText: "Delete for me",
+
+      denyButtonText: "Delete for everyone",
+
+      cancelButtonText: "Cancel",
+
+      confirmButtonColor: "#64748b",
+
+      denyButtonColor: "#dc2626",
+
+      reverseButtons: true,
+    });
+
+    if (!confirmation.isConfirmed && !confirmation.isDenied) {
+      return;
+    }
+
+    const deleteForEveryone = confirmation.isDenied;
+
+    try {
+      setDeletingMessages(true);
+
+      const result = await deleteMessages(
+        selectedConversation.id,
+        selectedMessageIds,
+        deleteForEveryone,
+      );
+
+      // Reload from the backend to ensure visibility rules
+      // are applied by the server.
+      const updatedMessages = await getMessages(selectedConversation.id);
+
+      setMessages(Array.isArray(updatedMessages) ? updatedMessages : []);
+
+      clearMessageSelection();
+
+      await Swal.fire({
+        icon: "success",
+        title: "Messages deleted",
+        text: deleteForEveryone
+          ? `${result.deletedForEveryone} messages deleted for everyone. ${
+              result.hiddenForMe
+                ? `${result.hiddenForMe} hidden only for you.`
+                : ""
+            }`
+          : "Selected messages were deleted from your chat.",
+        timer: 2200,
+        showConfirmButton: false,
+      });
+    } catch (error) {
+      console.error("Message deletion error:", error);
+
+      Swal.fire({
+        icon: "error",
+        title: "Deletion failed",
+        text:
+          error.response?.data?.message ||
+          "Unable to delete selected messages.",
+      });
+    } finally {
+      setDeletingMessages(false);
+    }
+  };
   const closeParticipantProfile = () => {
     profileRequestRef.current += 1;
 
@@ -443,13 +588,13 @@ const OwnerChat = () => {
   const filteredConversations = conversations.filter((conversation) =>
     getParticipantName(conversation)
       .toLowerCase()
-      .includes(conversationSearch.trim().toLowerCase())
+      .includes(conversationSearch.trim().toLowerCase()),
   );
 
   const filteredMessages = messages.filter((item) =>
     (item.message || "")
       .toLowerCase()
-      .includes(messageSearch.trim().toLowerCase())
+      .includes(messageSearch.trim().toLowerCase()),
   );
 
   // ======================================================
@@ -475,12 +620,12 @@ const OwnerChat = () => {
           } catch (err) {
             console.error(
               `Unable to load preview for conversation ${conversation.id}:`,
-              err
+              err,
             );
 
             return [conversation.id, null];
           }
-        })
+        }),
       );
 
       setLastMessages(Object.fromEntries(previews));
@@ -545,8 +690,8 @@ const OwnerChat = () => {
       previous.map((item) =>
         Number(item.id) === Number(conversation.id)
           ? { ...item, unreadCount: 0 }
-          : item
-      )
+          : item,
+      ),
     );
 
     setSelectedConversation({
@@ -555,6 +700,8 @@ const OwnerChat = () => {
     });
 
     setMessages([]);
+    setSelectedMessageIds([]);
+    setSelectionMode(false);
     setMessage("");
     setMessageSearch("");
     setShowEmojiPicker(false);
@@ -571,6 +718,8 @@ const OwnerChat = () => {
   const backToConversations = () => {
     selectedConversationIdRef.current = null;
 
+    setSelectedMessageIds([]);
+    setSelectionMode(false);
     setSelectedConversation(null);
     setMessages([]);
     setMessage("");
@@ -644,7 +793,7 @@ const OwnerChat = () => {
           .join(" ");
 
         setMessage((previous) =>
-          `${previous}${previous ? " " : ""}${transcript}`.slice(0, 2000)
+          `${previous}${previous ? " " : ""}${transcript}`.slice(0, 2000),
         );
       };
 
@@ -733,7 +882,7 @@ const OwnerChat = () => {
     const emoji = emojiData.emoji;
 
     setMessage((previous) =>
-      previous.length + emoji.length <= 2000 ? previous + emoji : previous
+      previous.length + emoji.length <= 2000 ? previous + emoji : previous,
     );
 
     setShowEmojiPicker(false);
@@ -1000,7 +1149,7 @@ const OwnerChat = () => {
                   onClick={() => openParticipantProfile(selectedConversation)}
                   title="View farmer profile"
                   aria-label={`View ${getParticipantName(
-                    selectedConversation
+                    selectedConversation,
                   )}'s profile`}
                 >
                   <ProfileAvatar
@@ -1046,6 +1195,48 @@ const OwnerChat = () => {
                     🎥 <span>Video</span>
                   </button>
                 </div>
+                <div className="owner-chat-selection-toolbar">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectionMode((previous) => !previous);
+                      setSelectedMessageIds([]);
+                    }}
+                  >
+                    {selectionMode ? "Cancel selection" : "Select messages"}
+                  </button>
+
+                  {selectionMode && (
+                    <>
+                      <label>
+                        <input
+                          type="checkbox"
+                          checked={isAllMessagesSelected}
+                          onChange={(event) => {
+                            setSelectedMessageIds(
+                              event.target.checked
+                                ? messages.map((item) => item.id)
+                                : [],
+                            );
+                          }}
+                        />
+                        Select all
+                      </label>
+
+                      <span>{selectedMessageIds.length} selected</span>
+
+                      <button
+                        type="button"
+                        disabled={
+                          selectedMessageIds.length === 0 || deletingMessages
+                        }
+                        onClick={handleDeleteSelectedMessages}
+                      >
+                        {deletingMessages ? "Deleting..." : "Delete selected"}
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
 
               {/* MESSAGES */}
@@ -1067,19 +1258,34 @@ const OwnerChat = () => {
 
                     return (
                       <div
-                        key={item.id}
-                        className={`owner-message-row ${
-                          isMine ? "mine" : "theirs"
-                        }`}
-                      >
-                        <div className="owner-message-bubble">
-                          {item.message && <p>{item.message}</p>}
+  key={item.id}
+  className={`owner-message-row ${
+    isMine ? "mine" : "theirs"
+  } ${
+    selectedMessageIds.includes(item.id)
+      ? "message-selected"
+      : ""
+  }`}
+>
+  {/* Message selection checkbox */}
+  {selectionMode && (
+    <input
+      type="checkbox"
+      className="chat-message-checkbox"
+      checked={selectedMessageIds.includes(item.id)}
+      onChange={() => toggleMessageSelection(item.id)}
+      aria-label={`Select message ${item.id}`}
+    />
+  )}
 
-                          {item.attachmentUrl && (
-                            <AttachmentPreview
-                              attachmentUrl={item.attachmentUrl}
-                            />
-                          )}
+  <div className="owner-message-bubble">
+    {item.message && <p>{item.message}</p>}
+
+    {item.attachmentUrl && (
+      <AttachmentPreview
+        attachmentUrl={item.attachmentUrl}
+      />
+    )}
 
                           <small>
                             {formatTime(item.createdAt)}
