@@ -1108,3 +1108,198 @@
     font-size: 13px;
   }
 }
+
+/* =========================================
+   CONVERSATION LIST - UPDATED
+========================================= */
+
+.chat-conversation-list {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  overflow-y: auto;
+}
+
+.conversation-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  border: none;
+  border-bottom: 1px solid #edf0f2;
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.conversation-item:hover {
+  background: #f7f9fc;
+}
+
+.conversation-item.selected {
+  background: #eef5ff;
+}
+
+.conversation-item:focus-visible {
+  outline: 2px solid #3b82f6;
+  outline-offset: -2px;
+}
+
+/* Avatar button */
+
+.chat-profile-avatar-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.conversation-avatar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 38px;
+  width: 38px;
+  height: 38px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #e5efff;
+  color: #2456a6;
+  font-size: 14px;
+  font-weight: 700;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.conversation-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.chat-profile-avatar-button:hover .conversation-avatar {
+  background: #d5e5ff;
+  transform: scale(1.06);
+}
+
+/* Conversation details */
+
+.conversation-details {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.conversation-top,
+.conversation-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+
+.conversation-name {
+  min-width: 0;
+  overflow: hidden;
+  color: #202938;
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.conversation-time {
+  flex: 0 0 auto;
+  color: #8993a2;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.conversation-last-message {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: #77808e;
+  font-size: 12px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Unread message styling */
+
+.conversation-item.unread .conversation-name {
+  color: #172033;
+  font-weight: 700;
+}
+
+.conversation-item.unread .conversation-last-message {
+  color: #263449;
+  font-weight: 700;
+}
+
+.conversation-item.unread .conversation-time {
+  color: #16834a;
+  font-weight: 600;
+}
+
+.conversation-unread-count {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 12px;
+  background: #16a34a;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Responsive conversation list */
+
+@media (max-width: 600px) {
+  .conversation-item {
+    padding: 10px 8px;
+    gap: 8px;
+  }
+
+  .chat-profile-avatar-button {
+    flex-basis: 36px;
+    width: 36px;
+    height: 36px;
+  }
+
+  .chat-profile-avatar-button .conversation-avatar {
+    flex-basis: 34px;
+    width: 34px;
+    height: 34px;
+    font-size: 13px;
+  }
+
+  .conversation-name {
+    font-size: 13px;
+  }
+
+  .conversation-last-message {
+    font-size: 11px;
+  }
+}

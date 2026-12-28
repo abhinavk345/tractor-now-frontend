@@ -43,6 +43,7 @@ public class OwnerProfileController {
         );
     }
 
+
     @PutMapping
     public ResponseEntity<?> updateProfile(
             Authentication authentication,

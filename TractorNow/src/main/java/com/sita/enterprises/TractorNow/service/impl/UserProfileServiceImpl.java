@@ -179,6 +179,21 @@ public class UserProfileServiceImpl implements UserProfileService {
     public Map<String, Object> getOwnerProfile(Long userId) {
         User user = findUser(userId);
         validateOwner(user);
+        System.out.println("========== OWNER PROFILE DEBUG ==========");
+        System.out.println("Requested user ID: " + userId);
+
+
+        System.out.println("User found: " + user.getId());
+        System.out.println("User role: " + user.getRole());
+
+        validateOwner(user);
+
+        System.out.println("Owner validation successful");
+
+        Map<String, Object> response = toResponse(user);
+
+        System.out.println("Owner profile response created");
+        System.out.println("==========================================");
         return toResponse(user);
     }
 

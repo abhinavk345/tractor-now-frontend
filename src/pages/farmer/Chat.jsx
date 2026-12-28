@@ -21,21 +21,28 @@ const API_BASE_URL =
 const API_ORIGIN = API_BASE_URL.replace(/\/api\/?$/, "");
 
 const getMediaUrl = (image) => {
-  if (!image) return "";
+  if (!image || typeof image !== "string") return "";
+
+  const value = image.trim();
+
+  if (!value) return "";
 
   if (
-    image.startsWith("http://") ||
-    image.startsWith("https://") ||
-    image.startsWith("data:")
+    value.startsWith("http://") ||
+    value.startsWith("https://") ||
+    value.startsWith("data:") ||
+    value.startsWith("blob:")
   ) {
-    return image;
+    return value;
   }
 
-  return `${API_ORIGIN}/${image.replace(/^\/+/, "")}`;
+  return `${API_ORIGIN}/${value.replace(/^\/+/, "")}`;
 };
 
+// -------------------- INITIALS --------------------
+
 const getInitials = (name = "") => {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const parts = String(name).trim().split(/\s+/).filter(Boolean);
 
   if (!parts.length) return "U";
 
@@ -44,6 +51,8 @@ const getInitials = (name = "") => {
     .map((part) => part.charAt(0).toUpperCase())
     .join("");
 };
+
+// -------------------- PROFILE AVATAR --------------------
 
 const ProfileAvatar = ({ name, image, className = "" }) => {
   const [imageFailed, setImageFailed] = useState(false);
@@ -69,6 +78,8 @@ const ProfileAvatar = ({ name, image, className = "" }) => {
     </div>
   );
 };
+
+// -------------------- ATTACHMENT PREVIEW --------------------
 
 const AttachmentPreview = ({ attachmentUrl }) => {
   if (!attachmentUrl) return null;
@@ -128,19 +139,17 @@ const AttachmentPreview = ({ attachmentUrl }) => {
   );
 };
 
+// ======================================================
+// CHAT COMPONENT
+// ======================================================
+
 const Chat = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
+
   const initialConversationId = searchParams.get("conversationId");
 
-  const [profileOpen, setProfileOpen] = useState(false);
-  const [profileLoading, setProfileLoading] = useState(false);
-  const [profileError, setProfileError] = useState("");
-  const [participantProfile, setParticipantProfile] = useState(null);
-  const [profileConversation, setProfileConversation] = useState(null);
-
-  const profileModalRef = useRef(null);
-  const profileRequestRef = useRef(0);
+  // -------------------- USER --------------------
 
   let user = {};
 
@@ -152,10 +161,14 @@ const Chat = () => {
 
   const userId = user.id;
 
+  // -------------------- CHAT STATE --------------------
+
   const [conversations, setConversations] = useState([]);
   const [selectedConversation, setSelectedConversation] = useState(null);
   const [messages, setMessages] = useState([]);
   const [message, setMessage] = useState("");
+
+  const [lastMessages, setLastMessages] = useState({});
 
   const [loading, setLoading] = useState(true);
   const [messagesLoading, setMessagesLoading] = useState(false);
@@ -170,17 +183,42 @@ const Chat = () => {
   const [speechLanguage, setSpeechLanguage] = useState("en-IN");
   const [isListening, setIsListening] = useState(false);
 
+  // -------------------- PROFILE STATE --------------------
+
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileError, setProfileError] = useState("");
+  const [participantProfile, setParticipantProfile] = useState(null);
+  const [profileConversation, setProfileConversation] = useState(null);
+
+  // -------------------- REFS --------------------
+
+  const profileModalRef = useRef(null);
+  const profileRequestRef = useRef(0);
+
   const fileInputRef = useRef(null);
   const messageInputRef = useRef(null);
   const emojiPickerRef = useRef(null);
   const recognitionRef = useRef(null);
   const messagesEndRef = useRef(null);
+
   const openedInitialConversationRef = useRef(null);
   const didLoadConversationsRef = useRef(false);
   const selectedConversationIdRef = useRef(null);
 
-  // Determine the other participant.
+  // -------------------- WEBRTC --------------------
+
+  const call = useWebRTCCall({
+    conversationId: selectedConversation?.id,
+  });
+
+  // ======================================================
+  // PARTICIPANT DETAILS
+  // ======================================================
+
   const getParticipantName = (conversation) => {
+    if (!conversation) return "Equipment Owner";
+
     if (Number(conversation.farmerId) === Number(userId)) {
       return (
         conversation.ownerName ||
@@ -196,50 +234,64 @@ const Chat = () => {
     );
   };
 
-  // Get the other participant's photo from conversation data.
+  // Get the other participant's image.
+  // Backend conversation response should contain:
+  // ownerProfileImage and farmerProfileImage.
+
   const getParticipantImage = (conversation) => {
     if (!conversation) return "";
 
-    if (Number(conversation.farmerId) === Number(userId)) {
+    const isFarmer =
+      Number(conversation.farmerId) === Number(userId);
+
+    if (isFarmer) {
       return (
-        conversation.owner?.profileImage ||
         conversation.ownerProfileImage ||
+        conversation.owner?.profileImage ||
         conversation.ownerImage ||
         ""
       );
     }
 
     return (
-      conversation.farmer?.profileImage ||
       conversation.farmerProfileImage ||
+      conversation.farmer?.profileImage ||
       conversation.farmerImage ||
       ""
     );
   };
 
+  // ======================================================
+  // PROFILE HANDLER
+  // ======================================================
+
   const openParticipantProfile = async (conversation) => {
     if (!conversation) return;
 
     const participantId = conversation.ownerId;
+    const requestId = ++profileRequestRef.current;
 
     setProfileConversation(conversation);
     setProfileOpen(true);
-    setProfileLoading(true);
+    setProfileLoading(false);
     setProfileError("");
     setParticipantProfile(null);
 
-    const requestId = ++profileRequestRef.current;
-
     if (!participantId) {
-      setProfileLoading(false);
       setProfileError("Owner information is unavailable.");
       return;
     }
+
+    setProfileLoading(true);
 
     try {
       const profile = await getOwnerProfile(participantId);
 
       if (requestId !== profileRequestRef.current) return;
+
+      if (!profile) {
+        throw new Error("Owner profile was not returned.");
+      }
 
       setParticipantProfile(profile);
     } catch (err) {
@@ -249,6 +301,7 @@ const Chat = () => {
 
       setProfileError(
         err.response?.data?.message ||
+          err.message ||
           "Unable to load owner profile."
       );
     } finally {
@@ -260,15 +313,24 @@ const Chat = () => {
 
   const closeProfile = () => {
     profileRequestRef.current += 1;
+
     setProfileOpen(false);
     setProfileLoading(false);
+    setProfileError("");
+    setParticipantProfile(null);
+    setProfileConversation(null);
   };
+
+  // -------------------- PROFILE OUTSIDE CLICK --------------------
 
   useEffect(() => {
     if (!profileOpen) return;
 
     const handleOutsideClick = (event) => {
-      if (!profileModalRef.current?.contains(event.target)) {
+      if (
+        profileModalRef.current &&
+        !profileModalRef.current.contains(event.target)
+      ) {
         closeProfile();
       }
     };
@@ -288,14 +350,15 @@ const Chat = () => {
     };
   }, [profileOpen]);
 
-  const call = useWebRTCCall({
-    conversationId: selectedConversation?.id,
-  });
+  // ======================================================
+  // TIME AND MESSAGE HELPERS
+  // ======================================================
 
   const formatTime = (date) => {
     if (!date) return "";
 
     const parsedDate = new Date(date);
+
     if (Number.isNaN(parsedDate.getTime())) return "";
 
     return parsedDate.toLocaleTimeString([], {
@@ -303,6 +366,47 @@ const Chat = () => {
       minute: "2-digit",
     });
   };
+
+  const getLatestMessage = (conversation) => {
+    return lastMessages[conversation.id] || null;
+  };
+
+  const getLastMessagePreview = (conversation) => {
+    const latestMessage = getLatestMessage(conversation);
+
+    if (!latestMessage) {
+      return Number(conversation.messageCount || 0) > 0
+        ? "Message unavailable"
+        : "No messages yet";
+    }
+
+    const preview = latestMessage.message?.trim()
+      ? latestMessage.message
+      : latestMessage.attachmentUrl
+        ? "📎 Attachment"
+        : "Message";
+
+    const isMine =
+      Number(latestMessage.senderId) === Number(userId);
+
+    return isMine ? `You: ${preview}` : preview;
+  };
+
+  const getConversationTime = (conversation) => {
+    const latestMessage = getLatestMessage(conversation);
+
+    return formatTime(
+      latestMessage?.createdAt || conversation.updatedAt
+    );
+  };
+
+  const getUnreadCount = (conversation) => {
+    return Math.max(0, Number(conversation.unreadCount || 0));
+  };
+
+  // ======================================================
+  // SEARCH
+  // ======================================================
 
   const filteredConversations = conversations.filter((conversation) =>
     getParticipantName(conversation)
@@ -316,23 +420,82 @@ const Chat = () => {
       .includes(messageSearch.trim().toLowerCase())
   );
 
+  // ======================================================
+  // LATEST MESSAGE FINDER
+  // ======================================================
+
+  const findLatestMessage = (messageList) => {
+    if (!Array.isArray(messageList) || messageList.length === 0) {
+      return null;
+    }
+
+    return messageList.reduce((latest, current) => {
+      if (!latest) return current;
+
+      const latestTime = new Date(latest.createdAt).getTime();
+      const currentTime = new Date(current.createdAt).getTime();
+
+      return currentTime > latestTime ? current : latest;
+    }, null);
+  };
+
+  // ======================================================
+  // LOAD CONVERSATIONS
+  // ======================================================
+
   const loadConversations = async () => {
     try {
       const data = await getConversations();
-      setConversations(Array.isArray(data) ? data : []);
+      const conversationList = Array.isArray(data) ? data : [];
+
+      setConversations(conversationList);
+
+      const previews = await Promise.all(
+        conversationList.map(async (conversation) => {
+          try {
+            const response = await getMessages(conversation.id);
+
+            const messageList = Array.isArray(response)
+              ? response
+              : [];
+
+            return [
+              conversation.id,
+              findLatestMessage(messageList),
+            ];
+          } catch (err) {
+            console.error(
+              `Unable to load preview for conversation ${conversation.id}:`,
+              err
+            );
+
+            return [conversation.id, null];
+          }
+        })
+      );
+
+      setLastMessages(Object.fromEntries(previews));
     } catch (err) {
       console.error("Conversation error:", err);
+
       setError(
-        err.response?.data?.message || "Unable to load conversations."
+        err.response?.data?.message ||
+          "Unable to load conversations."
       );
     } finally {
       setLoading(false);
     }
   };
 
+  // ======================================================
+  // LOAD MESSAGES
+  // ======================================================
+
   const loadMessages = async (conversationId, showLoader = false) => {
     try {
-      if (showLoader) setMessagesLoading(true);
+      if (showLoader) {
+        setMessagesLoading(true);
+      }
 
       const data = await getMessages(conversationId);
 
@@ -343,16 +506,36 @@ const Chat = () => {
         return;
       }
 
-      setMessages(Array.isArray(data) ? data : []);
+      const messageList = Array.isArray(data) ? data : [];
+
+      setMessages(messageList);
+
+      const latestMessage = findLatestMessage(messageList);
+
+      setLastMessages((previous) => ({
+        ...previous,
+        [conversationId]: latestMessage,
+      }));
     } catch (err) {
       console.error("Message loading error:", err);
+
       setError(
-        err.response?.data?.message || "Unable to load messages."
+        err.response?.data?.message ||
+          "Unable to load messages."
       );
     } finally {
-      setMessagesLoading(false);
+      if (
+        Number(selectedConversationIdRef.current) ===
+        Number(conversationId)
+      ) {
+        setMessagesLoading(false);
+      }
     }
   };
+
+  // ======================================================
+  // OPEN CONVERSATION
+  // ======================================================
 
   const openConversation = (conversation) => {
     selectedConversationIdRef.current = conversation.id;
@@ -365,7 +548,11 @@ const Chat = () => {
       )
     );
 
-    setSelectedConversation(conversation);
+    setSelectedConversation({
+      ...conversation,
+      unreadCount: 0,
+    });
+
     setMessages([]);
     setSelectedFile(null);
     setMessage("");
@@ -380,6 +567,10 @@ const Chat = () => {
     loadMessages(conversation.id, true);
   };
 
+  // ======================================================
+  // AUTH AND INITIAL LOAD
+  // ======================================================
+
   useEffect(() => {
     if (!userId) {
       navigate("/login", { replace: true });
@@ -392,8 +583,14 @@ const Chat = () => {
     }
   }, [userId, navigate]);
 
+  // ======================================================
+  // OPEN CONVERSATION FROM URL
+  // ======================================================
+
   useEffect(() => {
-    if (!initialConversationId || conversations.length === 0) return;
+    if (!initialConversationId || conversations.length === 0) {
+      return;
+    }
 
     if (
       openedInitialConversationRef.current === initialConversationId
@@ -411,17 +608,32 @@ const Chat = () => {
     }
   }, [initialConversationId, conversations]);
 
+  // ======================================================
+  // AUTO SCROLL
+  // ======================================================
+
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    messagesEndRef.current?.scrollIntoView({
+      behavior: "smooth",
+    });
   }, [messages]);
+
+  // ======================================================
+  // SPEECH RECOGNITION CLEANUP
+  // ======================================================
 
   useEffect(() => {
     return () => recognitionRef.current?.stop();
   }, []);
 
+  // ======================================================
+  // SPEECH RECOGNITION
+  // ======================================================
+
   const startSpeechRecognition = () => {
     const SpeechRecognition =
-      window.SpeechRecognition || window.webkitSpeechRecognition;
+      window.SpeechRecognition ||
+      window.webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
       alert(
@@ -467,6 +679,15 @@ const Chat = () => {
     }
   };
 
+  const stopSpeechRecognition = () => {
+    recognitionRef.current?.stop();
+    setIsListening(false);
+  };
+
+  // ======================================================
+  // EMOJI OUTSIDE CLICK
+  // ======================================================
+
   useEffect(() => {
     if (!showEmojiPicker) return;
 
@@ -483,13 +704,13 @@ const Chat = () => {
     };
   }, [showEmojiPicker]);
 
-  const stopSpeechRecognition = () => {
-    recognitionRef.current?.stop();
-    setIsListening(false);
-  };
+  // ======================================================
+  // FILE SELECTION
+  // ======================================================
 
   const handleFileSelection = (event) => {
     const file = event.target.files?.[0];
+
     if (!file) return;
 
     if (file.size > 50 * 1024 * 1024) {
@@ -520,6 +741,10 @@ const Chat = () => {
     }
   };
 
+  // ======================================================
+  // EMOJI HANDLER
+  // ======================================================
+
   const handleEmojiClick = (emojiData) => {
     const emoji = emojiData.emoji;
 
@@ -529,8 +754,13 @@ const Chat = () => {
         : previous
     );
 
+    setShowEmojiPicker(false);
     messageInputRef.current?.focus();
   };
+
+  // ======================================================
+  // SEND MESSAGE
+  // ======================================================
 
   const handleSendMessage = async (event) => {
     event.preventDefault();
@@ -549,16 +779,23 @@ const Chat = () => {
       setSending(true);
       setError("");
 
+      const conversationId = selectedConversation.id;
+
       const response = selectedFile
         ? await sendAttachment(
-            selectedConversation.id,
+            conversationId,
             selectedFile,
             text
           )
-        : await sendMessage(selectedConversation.id, text);
+        : await sendMessage(conversationId, text);
 
       if (response) {
         setMessages((previous) => [...previous, response]);
+
+        setLastMessages((previous) => ({
+          ...previous,
+          [conversationId]: response,
+        }));
       }
 
       setMessage("");
@@ -566,16 +803,27 @@ const Chat = () => {
       removeSelectedFile();
 
       await loadConversations();
+
+      setSelectedConversation((previous) =>
+        previous && Number(previous.id) === Number(conversationId)
+          ? { ...previous }
+          : previous
+      );
     } catch (err) {
       console.error("Send message error:", err);
 
       setError(
-        err.response?.data?.message || "Unable to send message."
+        err.response?.data?.message ||
+          "Unable to send message."
       );
     } finally {
       setSending(false);
     }
   };
+
+  // ======================================================
+  // PROFILE FIELD
+  // ======================================================
 
   const renderProfileField = (label, value) => {
     if (!value) return null;
@@ -590,8 +838,15 @@ const Chat = () => {
 
   if (!userId) return null;
 
+  // ======================================================
+  // MAIN UI
+  // ======================================================
+
   return (
     <div className="chat-page">
+
+      {/* PAGE HEADER */}
+
       <header className="chat-header">
         <button
           type="button"
@@ -609,7 +864,11 @@ const Chat = () => {
       </header>
 
       <main className="chat-main">
+
+        {/* CONVERSATION SIDEBAR */}
+
         <aside className="chat-sidebar">
+
           <div className="chat-sidebar-heading">
             <h3>Conversations</h3>
           </div>
@@ -638,81 +897,129 @@ const Chat = () => {
             )}
           </div>
 
-          {loading ? (
-            <p className="chat-info">Loading conversations...</p>
-          ) : conversations.length === 0 ? (
-            <div className="chat-empty">
-              <span>💬</span>
-              <h3>No conversations yet</h3>
-              <p>
-                Contact an equipment owner from the equipment details
-                page to start chatting.
+          {/* CONVERSATION LIST */}
+
+          <div className="chat-conversation-list">
+
+            {loading ? (
+              <p className="chat-info">
+                Loading conversations...
               </p>
-            </div>
-          ) : filteredConversations.length === 0 ? (
-            <div className="chat-empty">
-              <p>No conversations match “{conversationSearch}”.</p>
-            </div>
-          ) : (
-            filteredConversations.map((conversation) => {
-              const participantName = getParticipantName(conversation);
-              const participantImage =
-                getParticipantImage(conversation);
+            ) : conversations.length === 0 ? (
+              <div className="chat-empty">
+                <span>💬</span>
+                <h3>No conversations yet</h3>
+                <p>
+                  Contact an equipment owner from the equipment details
+                  page to start chatting.
+                </p>
+              </div>
+            ) : filteredConversations.length === 0 ? (
+              <div className="chat-empty">
+                <p>
+                  No conversations match “{conversationSearch}”.
+                </p>
+              </div>
+            ) : (
+              filteredConversations.map((conversation) => {
+                const participantName =
+                  getParticipantName(conversation);
 
-              return (
-                <div
-                  key={conversation.id}
-                  className={`conversation-item ${
-                    Number(selectedConversation?.id) ===
-                    Number(conversation.id)
-                      ? "selected"
-                      : ""
-                  }`}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => openConversation(conversation)}
-                  onKeyDown={(event) => {
-                    if (
-                      event.key === "Enter" ||
-                      event.key === " "
-                    ) {
-                      event.preventDefault();
-                      openConversation(conversation);
-                    }
-                  }}
-                >
-                  <button
-                    type="button"
-                    className="chat-profile-avatar-button"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      openParticipantProfile(conversation);
+                const participantImage =
+                  getParticipantImage(conversation);
+
+                const unreadCount =
+                  getUnreadCount(conversation);
+
+                const isSelected =
+                  Number(selectedConversation?.id) ===
+                  Number(conversation.id);
+
+                return (
+                  <div
+                    key={conversation.id}
+                    className={`conversation-item ${
+                      isSelected ? "selected" : ""
+                    } ${unreadCount > 0 ? "unread" : ""}`}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => openConversation(conversation)}
+                    onKeyDown={(event) => {
+                      if (
+                        event.target === event.currentTarget &&
+                        (event.key === "Enter" || event.key === " ")
+                      ) {
+                        event.preventDefault();
+                        openConversation(conversation);
+                      }
                     }}
-                    title="View owner profile"
-                    aria-label={`View ${participantName}'s profile`}
+                    aria-label={`Open conversation with ${participantName}`}
                   >
-                    <ProfileAvatar
-                      name={participantName}
-                      image={participantImage}
-                    />
-                  </button>
 
-                  <div className="conversation-details">
-                    <strong>{participantName}</strong>
-                    <small>
-                      {formatTime(conversation.updatedAt)}
-                    </small>
+                    <button
+                      type="button"
+                      className="chat-profile-avatar-button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        openParticipantProfile(conversation);
+                      }}
+                      title="View owner profile"
+                      aria-label={`View ${participantName}'s profile`}
+                    >
+                      <ProfileAvatar
+                        name={participantName}
+                        image={participantImage}
+                      />
+                    </button>
+
+                    <div className="conversation-details">
+
+                      <div className="conversation-top">
+                        <strong className="conversation-name">
+                          {participantName}
+                        </strong>
+
+                        <small className="conversation-time">
+                          {getConversationTime(conversation)}
+                        </small>
+                      </div>
+
+                      <div className="conversation-bottom">
+                        <span
+                          className="conversation-last-message"
+                          title={getLastMessagePreview(conversation)}
+                        >
+                          {getLastMessagePreview(conversation)}
+                        </span>
+
+                        {unreadCount > 0 && (
+                          <span
+                            className="conversation-unread-count"
+                            aria-label={`${unreadCount} unread messages`}
+                          >
+                            {unreadCount > 99 ? "99+" : unreadCount}
+                          </span>
+                        )}
+                      </div>
+
+                    </div>
                   </div>
-                </div>
-              );
-            })
-          )}
+                );
+              })
+            )}
+
+          </div>
         </aside>
 
+        {/* CHAT WINDOW */}
+
         <section className="chat-window">
+
           {selectedConversation ? (
             <>
+
               <div className="chat-conversation-header">
+
                 <button
                   type="button"
                   className="chat-profile-avatar-button"
@@ -732,10 +1039,12 @@ const Chat = () => {
                   <h3>
                     {getParticipantName(selectedConversation)}
                   </h3>
-                  <small>Equipment Owner / Farmer</small>
+
+                  <small>Equipment Owner</small>
                 </div>
 
                 <div className="chat-header-tools">
+
                   <input
                     type="search"
                     className="chat-message-search"
@@ -752,7 +1061,8 @@ const Chat = () => {
                     className="chat-call-button audio-call"
                     onClick={() => call.startCall("audio")}
                     disabled={
-                      !call.connected || call.callState !== "idle"
+                      !call.connected ||
+                      call.callState !== "idle"
                     }
                     title="Audio Call"
                   >
@@ -764,25 +1074,34 @@ const Chat = () => {
                     className="chat-call-button video-call"
                     onClick={() => call.startCall("video")}
                     disabled={
-                      !call.connected || call.callState !== "idle"
+                      !call.connected ||
+                      call.callState !== "idle"
                     }
                     title="Video Call"
                   >
                     🎥 <span>Video</span>
                   </button>
+
                 </div>
               </div>
 
+              {/* MESSAGES */}
+
               <div className="chat-messages">
+
                 {messagesLoading ? (
-                  <p className="chat-info">Loading messages...</p>
+                  <p className="chat-info">
+                    Loading messages...
+                  </p>
                 ) : messages.length === 0 ? (
                   <div className="chat-empty">
                     <p>Start your conversation.</p>
                   </div>
                 ) : filteredMessages.length === 0 ? (
                   <div className="chat-empty">
-                    <p>No messages match “{messageSearch}”.</p>
+                    <p>
+                      No messages match “{messageSearch}”.
+                    </p>
                   </div>
                 ) : (
                   filteredMessages.map((item) => {
@@ -797,7 +1116,10 @@ const Chat = () => {
                         }`}
                       >
                         <div className="message-bubble">
-                          {item.message && <p>{item.message}</p>}
+
+                          {item.message && (
+                            <p>{item.message}</p>
+                          )}
 
                           {item.attachmentUrl && (
                             <AttachmentPreview
@@ -815,6 +1137,7 @@ const Chat = () => {
                               </span>
                             )}
                           </small>
+
                         </div>
                       </div>
                     );
@@ -824,10 +1147,13 @@ const Chat = () => {
                 <div ref={messagesEndRef} />
               </div>
 
+              {/* MESSAGE COMPOSER */}
+
               <form
                 className="chat-input-area"
                 onSubmit={handleSendMessage}
               >
+
                 {selectedFile && (
                   <div className="chat-selected-file">
                     <span>📎 {selectedFile.name}</span>
@@ -843,6 +1169,7 @@ const Chat = () => {
                 )}
 
                 <div className="chat-message-composer">
+
                   <div
                     className="chat-input-wrapper"
                     ref={emojiPickerRef}
@@ -947,33 +1274,50 @@ const Chat = () => {
                     type="submit"
                     className="chat-send-button"
                     disabled={
-                      (!message.trim() && !selectedFile) || sending
+                      (!message.trim() && !selectedFile) ||
+                      sending
                     }
                     title="Send message"
                     aria-label="Send message"
                   >
                     <span>{sending ? "..." : "➤"}</span>
                   </button>
+
                 </div>
               </form>
+
             </>
           ) : (
             <div className="chat-placeholder">
               <span>💬</span>
               <h3>Select a conversation</h3>
-              <p>Choose an equipment owner to view messages.</p>
+              <p>
+                Choose an equipment owner to view messages.
+              </p>
             </div>
           )}
         </section>
       </main>
 
-      {error && <div className="chat-error">{error}</div>}
+      {/* ERROR */}
 
-      {selectedConversation && <CallPanel call={call} />}
+      {error && (
+        <div className="chat-error">
+          {error}
+        </div>
+      )}
 
-      {/* Participant Profile Popup */}
+      {/* CALL PANEL */}
+
+      {selectedConversation && (
+        <CallPanel call={call} />
+      )}
+
+      {/* OWNER PROFILE POPUP */}
+
       {profileOpen && (
         <div className="chat-profile-overlay">
+
           <div
             className="chat-profile-modal"
             ref={profileModalRef}
@@ -981,8 +1325,11 @@ const Chat = () => {
             aria-modal="true"
             aria-labelledby="chat-profile-title"
           >
+
             <div className="chat-profile-header">
-              <h3 id="chat-profile-title">Owner Profile</h3>
+              <h3 id="chat-profile-title">
+                Owner Profile
+              </h3>
 
               <button
                 type="button"
@@ -993,83 +1340,96 @@ const Chat = () => {
               </button>
             </div>
 
-            {profileLoading ? (
+            {profileLoading && (
               <div className="chat-profile-loading">
                 <div className="chat-profile-spinner" />
                 <p>Loading owner profile...</p>
               </div>
-            ) : profileError ? (
+            )}
+
+            {!profileLoading && profileError && (
               <div className="chat-profile-error">
                 <p>{profileError}</p>
 
                 <button
                   type="button"
-                  onClick={() =>
-                    openParticipantProfile(profileConversation)
-                  }
+                  onClick={() => {
+                    if (profileConversation) {
+                      openParticipantProfile(profileConversation);
+                    }
+                  }}
                 >
                   Retry
                 </button>
               </div>
-            ) : participantProfile ? (
-              <div className="chat-profile-content">
-                <ProfileAvatar
-                  name={
-                    participantProfile.fullName ||
-                    getParticipantName(profileConversation)
-                  }
-                  image={
-                    participantProfile.profileImage ||
-                    getParticipantImage(profileConversation)
-                  }
-                  className="chat-profile-large-avatar"
-                />
+            )}
 
-                <h3>
-                  {participantProfile.fullName ||
-                    getParticipantName(profileConversation)}
-                </h3>
+            {!profileLoading &&
+              !profileError &&
+              participantProfile && (
+                <div className="chat-profile-content">
 
-                <span className="chat-profile-role">
-                  {participantProfile.role || "EQUIPMENT OWNER"}
-                </span>
+                  <ProfileAvatar
+                    name={
+                      participantProfile.fullName ||
+                      getParticipantName(profileConversation)
+                    }
+                    image={
+                      participantProfile.profileImage ||
+                      getParticipantImage(profileConversation)
+                    }
+                    className="chat-profile-large-avatar"
+                  />
 
-                <div className="chat-profile-fields">
-                  {renderProfileField(
-                    "Mobile",
-                    participantProfile.mobile
-                  )}
+                  <h3>
+                    {participantProfile.fullName ||
+                      getParticipantName(profileConversation)}
+                  </h3>
 
-                  {renderProfileField(
-                    "Email",
-                    participantProfile.email
-                  )}
+                  <span className="chat-profile-role">
+                    {participantProfile.role || "EQUIPMENT OWNER"}
+                  </span>
 
-                  {renderProfileField(
-                    "Village",
-                    participantProfile.village
-                  )}
+                  <div className="chat-profile-fields">
 
-                  {renderProfileField(
-                    "District",
-                    participantProfile.district
-                  )}
+                    {renderProfileField(
+                      "Mobile",
+                      participantProfile.mobile
+                    )}
 
-                  {renderProfileField(
-                    "State",
-                    participantProfile.state
-                  )}
+                    {renderProfileField(
+                      "Email",
+                      participantProfile.email
+                    )}
 
-                  {renderProfileField(
-                    "PIN Code",
-                    participantProfile.pincode
-                  )}
+                    {renderProfileField(
+                      "Village",
+                      participantProfile.village
+                    )}
+
+                    {renderProfileField(
+                      "District",
+                      participantProfile.district
+                    )}
+
+                    {renderProfileField(
+                      "State",
+                      participantProfile.state
+                    )}
+
+                    {renderProfileField(
+                      "PIN Code",
+                      participantProfile.pincode
+                    )}
+
+                  </div>
                 </div>
-              </div>
-            ) : null}
+              )}
+
           </div>
         </div>
       )}
+
     </div>
   );
 };

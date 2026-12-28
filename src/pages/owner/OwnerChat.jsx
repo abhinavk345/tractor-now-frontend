@@ -20,15 +20,70 @@ const API_BASE_URL =
 
 const API_ORIGIN = API_BASE_URL.replace(/\/api\/?$/, "");
 
-const getAttachmentUrl = (attachmentUrl) => {
-  if (!attachmentUrl) return "";
+const getMediaUrl = (image) => {
+  if (!image || typeof image !== "string") return "";
 
-  if (/^https?:\/\//i.test(attachmentUrl)) {
-    return attachmentUrl;
+  const value = image.trim();
+
+  if (!value) return "";
+
+  if (
+    value.startsWith("http://") ||
+    value.startsWith("https://") ||
+    value.startsWith("data:") ||
+    value.startsWith("blob:")
+  ) {
+    return value;
   }
 
-  return `${API_ORIGIN}/${attachmentUrl.replace(/^\/+/, "")}`;
+  return `${API_ORIGIN}/${value.replace(/^\/+/, "")}`;
 };
+
+const getInitials = (name = "") => {
+  const parts = String(name).trim().split(/\s+/).filter(Boolean);
+
+  if (!parts.length) return "U";
+
+  return parts
+    .slice(0, 2)
+    .map((part) => part.charAt(0).toUpperCase())
+    .join("");
+};
+
+// -------------------- PROFILE AVATAR --------------------
+
+const ProfileAvatar = ({ name, image, className = "" }) => {
+  const [imageFailed, setImageFailed] = useState(false);
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [image]);
+
+  const imageUrl = getMediaUrl(image);
+
+  return (
+    <div className={`owner-conversation-avatar ${className}`}>
+      {imageUrl && !imageFailed ? (
+        <img
+          src={imageUrl}
+          alt={`${name || "User"} profile`}
+          onError={() => setImageFailed(true)}
+          loading="lazy"
+        />
+      ) : (
+        <span>{getInitials(name)}</span>
+      )}
+    </div>
+  );
+};
+
+// -------------------- ATTACHMENT URL --------------------
+
+const getAttachmentUrl = (attachmentUrl) => {
+  return getMediaUrl(attachmentUrl);
+};
+
+// -------------------- ATTACHMENT PREVIEW --------------------
 
 const AttachmentPreview = ({ attachmentUrl }) => {
   if (!attachmentUrl) return null;
@@ -88,8 +143,14 @@ const AttachmentPreview = ({ attachmentUrl }) => {
   );
 };
 
+// ======================================================
+// OWNER CHAT COMPONENT
+// ======================================================
+
 const OwnerChat = () => {
   const navigate = useNavigate();
+
+  // -------------------- USER --------------------
 
   let user = {};
 
@@ -117,6 +178,8 @@ const OwnerChat = () => {
   const [messageSearch, setMessageSearch] = useState("");
   const [showEmojiPicker, setShowEmojiPicker] = useState(false);
 
+  const [lastMessages, setLastMessages] = useState({});
+
   const [selectedFile, setSelectedFile] = useState(null);
   const [speechLanguage, setSpeechLanguage] = useState("en-IN");
   const [isListening, setIsListening] = useState(false);
@@ -136,16 +199,22 @@ const OwnerChat = () => {
   const emojiPickerRef = useRef(null);
   const recognitionRef = useRef(null);
   const messagesEndRef = useRef(null);
+
   const selectedConversationIdRef = useRef(null);
   const didLoadRef = useRef(false);
+
   const profileModalRef = useRef(null);
   const profileRequestRef = useRef(0);
+
+  // -------------------- WEBRTC --------------------
 
   const call = useWebRTCCall({
     conversationId: selectedConversation?.id,
   });
 
-  // -------------------- PARTICIPANT DETAILS --------------------
+  // ======================================================
+  // PARTICIPANT DETAILS
+  // ======================================================
 
   const getParticipantName = (conversation) => {
     if (!conversation) return "Farmer";
@@ -165,15 +234,37 @@ const OwnerChat = () => {
     );
   };
 
-  const getParticipantInitial = (conversation) => {
-    return getParticipantName(conversation).charAt(0).toUpperCase();
+  // The current user is the owner.
+  // Therefore, display the farmer's profile image.
+
+  const getParticipantImage = (conversation) => {
+    if (!conversation) return "";
+
+    if (Number(conversation.ownerId) === Number(userId)) {
+      return (
+        conversation.farmerProfileImage ||
+        conversation.farmer?.profileImage ||
+        conversation.farmerImage ||
+        ""
+      );
+    }
+
+    return (
+      conversation.ownerProfileImage ||
+      conversation.owner?.profileImage ||
+      conversation.ownerImage ||
+      ""
+    );
   };
 
-  // -------------------- PROFILE HANDLER --------------------
+  // ======================================================
+  // PROFILE HANDLER
+  // ======================================================
 
   const openParticipantProfile = async (conversation) => {
-    const participantId = conversation?.farmerId;
+    if (!conversation) return;
 
+    const participantId = conversation.farmerId;
     const requestId = ++profileRequestRef.current;
 
     setProfileConversation(conversation);
@@ -255,7 +346,9 @@ const OwnerChat = () => {
     };
   }, [profileOpen]);
 
-  // -------------------- FORMAT TIME --------------------
+  // ======================================================
+  // FORMAT TIME
+  // ======================================================
 
   const formatTime = (date) => {
     if (!date) return "";
@@ -270,7 +363,65 @@ const OwnerChat = () => {
     });
   };
 
-  // -------------------- SEARCH --------------------
+  // ======================================================
+  // LATEST MESSAGE HELPERS
+  // ======================================================
+
+  const getLatestMessage = (conversation) => {
+    return lastMessages[conversation.id] || null;
+  };
+
+  const getLastMessagePreview = (conversation) => {
+    const latestMessage = getLatestMessage(conversation);
+
+    if (!latestMessage) {
+      return Number(conversation.messageCount || 0) > 0
+        ? "Message unavailable"
+        : "No messages yet";
+    }
+
+    const preview = latestMessage.message?.trim()
+      ? latestMessage.message
+      : latestMessage.attachmentUrl
+        ? "📎 Attachment"
+        : "Message";
+
+    const isMine =
+      Number(latestMessage.senderId) === Number(userId);
+
+    return isMine ? `You: ${preview}` : preview;
+  };
+
+  const getConversationTime = (conversation) => {
+    const latestMessage = getLatestMessage(conversation);
+
+    return formatTime(
+      latestMessage?.createdAt || conversation.updatedAt
+    );
+  };
+
+  const getUnreadCount = (conversation) => {
+    return Math.max(0, Number(conversation.unreadCount || 0));
+  };
+
+  const findLatestMessage = (messageList) => {
+    if (!Array.isArray(messageList) || messageList.length === 0) {
+      return null;
+    }
+
+    return messageList.reduce((latest, current) => {
+      if (!latest) return current;
+
+      return new Date(current.createdAt).getTime() >
+        new Date(latest.createdAt).getTime()
+        ? current
+        : latest;
+    }, null);
+  };
+
+  // ======================================================
+  // SEARCH
+  // ======================================================
 
   const filteredConversations = conversations.filter((conversation) =>
     getParticipantName(conversation)
@@ -284,13 +435,42 @@ const OwnerChat = () => {
       .includes(messageSearch.trim().toLowerCase())
   );
 
-  // -------------------- LOAD CONVERSATIONS --------------------
+  // ======================================================
+  // LOAD CONVERSATIONS
+  // ======================================================
 
   const loadConversations = async () => {
     try {
       const data = await getConversations();
+      const conversationList = Array.isArray(data) ? data : [];
 
-      setConversations(Array.isArray(data) ? data : []);
+      setConversations(conversationList);
+
+      const previews = await Promise.all(
+        conversationList.map(async (conversation) => {
+          try {
+            const response = await getMessages(conversation.id);
+
+            const messageList = Array.isArray(response)
+              ? response
+              : [];
+
+            return [
+              conversation.id,
+              findLatestMessage(messageList),
+            ];
+          } catch (err) {
+            console.error(
+              `Unable to load preview for conversation ${conversation.id}:`,
+              err
+            );
+
+            return [conversation.id, null];
+          }
+        })
+      );
+
+      setLastMessages(Object.fromEntries(previews));
     } catch (err) {
       console.error("Conversation error:", err);
 
@@ -303,7 +483,9 @@ const OwnerChat = () => {
     }
   };
 
-  // -------------------- LOAD MESSAGES --------------------
+  // ======================================================
+  // LOAD MESSAGES
+  // ======================================================
 
   const loadMessages = async (conversationId, showLoader = false) => {
     try {
@@ -320,7 +502,16 @@ const OwnerChat = () => {
         return;
       }
 
-      setMessages(Array.isArray(data) ? data : []);
+      const messageList = Array.isArray(data) ? data : [];
+
+      setMessages(messageList);
+
+      const latestMessage = findLatestMessage(messageList);
+
+      setLastMessages((previous) => ({
+        ...previous,
+        [conversationId]: latestMessage,
+      }));
     } catch (err) {
       console.error("Message loading error:", err);
 
@@ -338,12 +529,27 @@ const OwnerChat = () => {
     }
   };
 
-  // -------------------- OPEN CONVERSATION --------------------
+  // ======================================================
+  // OPEN CONVERSATION
+  // ======================================================
 
   const openConversation = (conversation) => {
     selectedConversationIdRef.current = conversation.id;
 
-    setSelectedConversation(conversation);
+    // Clear unread count locally.
+    setConversations((previous) =>
+      previous.map((item) =>
+        Number(item.id) === Number(conversation.id)
+          ? { ...item, unreadCount: 0 }
+          : item
+      )
+    );
+
+    setSelectedConversation({
+      ...conversation,
+      unreadCount: 0,
+    });
+
     setMessages([]);
     setMessage("");
     setMessageSearch("");
@@ -358,7 +564,9 @@ const OwnerChat = () => {
     loadMessages(conversation.id, true);
   };
 
-  // -------------------- AUTH AND INITIAL LOAD --------------------
+  // ======================================================
+  // AUTH AND INITIAL LOAD
+  // ======================================================
 
   useEffect(() => {
     if (!userId) {
@@ -372,7 +580,9 @@ const OwnerChat = () => {
     }
   }, [userId, navigate]);
 
-  // -------------------- MESSAGE AUTO SCROLL --------------------
+  // ======================================================
+  // MESSAGE AUTO SCROLL
+  // ======================================================
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
@@ -380,13 +590,17 @@ const OwnerChat = () => {
     });
   }, [messages]);
 
-  // -------------------- CLEANUP SPEECH RECOGNITION --------------------
+  // ======================================================
+  // CLEANUP SPEECH RECOGNITION
+  // ======================================================
 
   useEffect(() => {
     return () => recognitionRef.current?.stop();
   }, []);
 
-  // -------------------- SPEECH RECOGNITION --------------------
+  // ======================================================
+  // SPEECH RECOGNITION
+  // ======================================================
 
   const startSpeechRecognition = () => {
     const SpeechRecognition =
@@ -446,7 +660,9 @@ const OwnerChat = () => {
     setIsListening(false);
   };
 
-  // -------------------- EMOJI OUTSIDE CLICK --------------------
+  // ======================================================
+  // EMOJI OUTSIDE CLICK
+  // ======================================================
 
   useEffect(() => {
     if (!showEmojiPicker) return;
@@ -464,7 +680,9 @@ const OwnerChat = () => {
     };
   }, [showEmojiPicker]);
 
-  // -------------------- FILE SELECTION --------------------
+  // ======================================================
+  // FILE SELECTION
+  // ======================================================
 
   const handleFileSelection = (event) => {
     const file = event.target.files?.[0];
@@ -499,7 +717,9 @@ const OwnerChat = () => {
     }
   };
 
-  // -------------------- EMOJI HANDLER --------------------
+  // ======================================================
+  // EMOJI HANDLER
+  // ======================================================
 
   const handleEmojiClick = (emojiData) => {
     const emoji = emojiData.emoji;
@@ -511,11 +731,12 @@ const OwnerChat = () => {
     );
 
     setShowEmojiPicker(false);
-
     messageInputRef.current?.focus();
   };
 
-  // -------------------- SEND MESSAGE --------------------
+  // ======================================================
+  // SEND MESSAGE
+  // ======================================================
 
   const handleSendMessage = async (event) => {
     event.preventDefault();
@@ -534,16 +755,23 @@ const OwnerChat = () => {
       setSending(true);
       setError("");
 
+      const conversationId = selectedConversation.id;
+
       const response = selectedFile
         ? await sendAttachment(
-            selectedConversation.id,
+            conversationId,
             selectedFile,
             text
           )
-        : await sendMessage(selectedConversation.id, text);
+        : await sendMessage(conversationId, text);
 
       if (response) {
         setMessages((previous) => [...previous, response]);
+
+        setLastMessages((previous) => ({
+          ...previous,
+          [conversationId]: response,
+        }));
       }
 
       setMessage("");
@@ -563,7 +791,9 @@ const OwnerChat = () => {
     }
   };
 
-  // -------------------- PROFILE FIELD --------------------
+  // ======================================================
+  // PROFILE FIELD
+  // ======================================================
 
   const renderProfileField = (label, value) => (
     <div className="owner-chat-profile-field" key={label}>
@@ -576,7 +806,9 @@ const OwnerChat = () => {
 
   if (!userId) return null;
 
-  // -------------------- MAIN UI --------------------
+  // ======================================================
+  // MAIN UI
+  // ======================================================
 
   return (
     <div className="owner-chat-page">
@@ -609,7 +841,7 @@ const OwnerChat = () => {
             <h3>Conversations</h3>
           </div>
 
-          {/* CONVERSATION SEARCH */}
+          {/* SEARCH */}
 
           <div className="owner-chat-search-box">
             <span aria-hidden="true">🔍</span>
@@ -637,84 +869,120 @@ const OwnerChat = () => {
 
           {/* CONVERSATION LIST */}
 
-          {loading ? (
-            <p className="owner-chat-info">
-              Loading conversations...
-            </p>
-          ) : conversations.length === 0 ? (
-            <div className="owner-chat-empty">
-              <span>💬</span>
-              <h3>No conversations yet</h3>
-              <p>
-                Farmer messages will appear here when they contact
-                you about your equipment.
+          <div className="owner-chat-conversation-list">
+
+            {loading ? (
+              <p className="owner-chat-info">
+                Loading conversations...
               </p>
-            </div>
-          ) : filteredConversations.length === 0 ? (
-            <div className="owner-chat-empty">
-              <p>
-                No conversations match “{conversationSearch}”.
-              </p>
-            </div>
-          ) : (
-            filteredConversations.map((conversation) => (
-              <div
-                key={conversation.id}
-                className={`owner-conversation-item ${
-                  Number(selectedConversation?.id) ===
-                  Number(conversation.id)
-                    ? "selected"
-                    : ""
-                }`}
-                onClick={() => openConversation(conversation)}
-                onKeyDown={(event) => {
-                  if (
-                    event.target === event.currentTarget &&
-                    (event.key === "Enter" || event.key === " ")
-                  ) {
-                    event.preventDefault();
-                    openConversation(conversation);
-                  }
-                }}
-                role="button"
-                tabIndex={0}
-              >
-
-                {/* ONLY AVATAR OPENS PROFILE */}
-
-                <button
-                  type="button"
-                  className="owner-chat-list-profile-button"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    openParticipantProfile(conversation);
-                  }}
-                  title="View farmer profile"
-                  aria-label={`View ${getParticipantName(
-                    conversation
-                  )}'s profile`}
-                >
-                  <span className="owner-conversation-avatar">
-                    👤
-                  </span>
-                </button>
-
-                {/* NAME AND TIME OPEN MESSAGES */}
-
-                <div className="owner-conversation-details">
-                  <strong>
-                    {getParticipantName(conversation)}
-                  </strong>
-
-                  <small>
-                    {formatTime(conversation.updatedAt)}
-                  </small>
-                </div>
-
+            ) : conversations.length === 0 ? (
+              <div className="owner-chat-empty">
+                <span>💬</span>
+                <h3>No conversations yet</h3>
+                <p>
+                  Farmer messages will appear here when they contact
+                  you about your equipment.
+                </p>
               </div>
-            ))
-          )}
+            ) : filteredConversations.length === 0 ? (
+              <div className="owner-chat-empty">
+                <p>
+                  No conversations match “{conversationSearch}”.
+                </p>
+              </div>
+            ) : (
+              filteredConversations.map((conversation) => {
+                const participantName =
+                  getParticipantName(conversation);
 
+                const participantImage =
+                  getParticipantImage(conversation);
+
+                const unreadCount =
+                  getUnreadCount(conversation);
+
+                const isSelected =
+                  Number(selectedConversation?.id) ===
+                  Number(conversation.id);
+
+                return (
+                  <div
+                    key={conversation.id}
+                    className={`owner-conversation-item ${
+                      isSelected ? "selected" : ""
+                    } ${unreadCount > 0 ? "unread" : ""}`}
+                    onClick={() => openConversation(conversation)}
+                    onKeyDown={(event) => {
+                      if (
+                        event.target === event.currentTarget &&
+                        (event.key === "Enter" || event.key === " ")
+                      ) {
+                        event.preventDefault();
+                        openConversation(conversation);
+                      }
+                    }}
+                    role="button"
+                    tabIndex={0}
+                    aria-label={`Open conversation with ${participantName}`}
+                  >
+
+                    {/* AVATAR: PROFILE ONLY */}
+
+                    <button
+                      type="button"
+                      className="owner-chat-list-profile-button"
+                      onClick={(event) => {
+                        event.stopPropagation();
+                        openParticipantProfile(conversation);
+                      }}
+                      title="View farmer profile"
+                      aria-label={`View ${participantName}'s profile`}
+                    >
+                      <ProfileAvatar
+                        name={participantName}
+                        image={participantImage}
+                      />
+                    </button>
+
+                    {/* CONVERSATION DETAILS */}
+
+                    <div className="owner-conversation-details">
+
+                      <div className="owner-conversation-top">
+                        <strong className="owner-conversation-name">
+                          {participantName}
+                        </strong>
+
+                        <small className="owner-conversation-time">
+                          {getConversationTime(conversation)}
+                        </small>
+                      </div>
+
+                      <div className="owner-conversation-bottom">
+                        <span
+                          className="owner-conversation-last-message"
+                          title={getLastMessagePreview(conversation)}
+                        >
+                          {getLastMessagePreview(conversation)}
+                        </span>
+
+                        {unreadCount > 0 && (
+                          <span
+                            className="owner-conversation-unread-count"
+                            aria-label={`${unreadCount} unread messages`}
+                          >
+                            {unreadCount > 99 ? "99+" : unreadCount}
+                          </span>
+                        )}
+                      </div>
+
+                    </div>
+                  </div>
+                );
+              })
+            )}
+
+          </div>
         </aside>
 
         {/* CHAT WINDOW */}
@@ -728,8 +996,6 @@ const OwnerChat = () => {
 
               <div className="owner-chat-conversation-header">
 
-                {/* ONLY HEADER AVATAR OPENS PROFILE */}
-
                 <button
                   type="button"
                   className="owner-chat-header-profile-button"
@@ -741,12 +1007,11 @@ const OwnerChat = () => {
                     selectedConversation
                   )}'s profile`}
                 >
-                  <span className="owner-conversation-avatar">
-                    👤
-                  </span>
+                  <ProfileAvatar
+                    name={getParticipantName(selectedConversation)}
+                    image={getParticipantImage(selectedConversation)}
+                  />
                 </button>
-
-                {/* NAME IS SEPARATE FROM PROFILE BUTTON */}
 
                 <div className="owner-chat-participant-info">
                   <strong>
@@ -831,9 +1096,7 @@ const OwnerChat = () => {
                       >
                         <div className="owner-message-bubble">
 
-                          {item.message && (
-                            <p>{item.message}</p>
-                          )}
+                          {item.message && <p>{item.message}</p>}
 
                           {item.attachmentUrl && (
                             <AttachmentPreview
@@ -847,9 +1110,7 @@ const OwnerChat = () => {
                             {isMine && (
                               <span>
                                 {" "}
-                                {item.status === "READ"
-                                  ? "✓✓"
-                                  : "✓"}
+                                {item.status === "READ" ? "✓✓" : "✓"}
                               </span>
                             )}
                           </small>
@@ -861,7 +1122,6 @@ const OwnerChat = () => {
                 )}
 
                 <div ref={messagesEndRef} />
-
               </div>
 
               {/* MESSAGE COMPOSER */}
@@ -886,8 +1146,6 @@ const OwnerChat = () => {
                 )}
 
                 <div className="owner-chat-message-composer">
-
-                  {/* INPUT AND EMOJI PICKER */}
 
                   <div
                     className="owner-chat-input-wrapper"
@@ -992,12 +1250,10 @@ const OwnerChat = () => {
                         : "Voice typing"
                     }
                   >
-                    <span>
-                      {isListening ? "⏹" : "🎤"}
-                    </span>
+                    <span>{isListening ? "⏹" : "🎤"}</span>
                   </button>
 
-                  {/* SEND BUTTON */}
+                  {/* SEND */}
 
                   <button
                     type="submit"
@@ -1056,8 +1312,6 @@ const OwnerChat = () => {
             aria-labelledby="owner-chat-profile-title"
           >
 
-            {/* MODAL HEADER */}
-
             <div className="owner-chat-profile-header">
               <h3 id="owner-chat-profile-title">
                 Farmer Profile
@@ -1110,25 +1364,13 @@ const OwnerChat = () => {
               participantProfile && (
                 <div className="owner-chat-profile-content">
 
-                  {/* PROFILE PHOTO */}
-
                   <div className="owner-chat-profile-photo-section">
-                    {participantProfile.profileImage ? (
-                      <img
-                        src={getAttachmentUrl(
-                          participantProfile.profileImage
-                        )}
-                        alt={participantProfile.fullName || "Farmer"}
-                        className="owner-chat-profile-photo"
-                        onError={(event) => {
-                          event.currentTarget.style.display = "none";
-                        }}
-                      />
-                    ) : (
-                      <div className="owner-chat-profile-photo-placeholder">
-                        👤
-                      </div>
-                    )}
+
+                    <ProfileAvatar
+                      name={participantProfile.fullName || "Farmer"}
+                      image={participantProfile.profileImage}
+                      className="owner-chat-profile-photo"
+                    />
 
                     <h2>
                       {participantProfile.fullName || "Farmer"}
@@ -1138,8 +1380,6 @@ const OwnerChat = () => {
                       {participantProfile.role || "FARMER"}
                     </span>
                   </div>
-
-                  {/* PERSONAL DETAILS */}
 
                   <div className="owner-chat-profile-details">
 
@@ -1178,7 +1418,6 @@ const OwnerChat = () => {
                     )}
 
                   </div>
-
                 </div>
               )}
 

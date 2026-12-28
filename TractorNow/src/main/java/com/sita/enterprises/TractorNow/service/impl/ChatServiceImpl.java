@@ -436,10 +436,7 @@ public class ChatServiceImpl implements ChatService {
 
         Map<String, Object> response = new HashMap<>();
 
-        response.put(
-                "id",
-                conversation.getId()
-        );
+        response.put("id", conversation.getId());
 
         response.put(
                 "farmerId",
@@ -449,6 +446,11 @@ public class ChatServiceImpl implements ChatService {
         response.put(
                 "farmerName",
                 conversation.getFarmer().getFullName()
+        );
+
+        response.put(
+                "farmerProfileImage",
+                conversation.getFarmer().getProfileImage()
         );
 
         response.put(
@@ -462,16 +464,22 @@ public class ChatServiceImpl implements ChatService {
         );
 
         response.put(
+                "ownerProfileImage",
+                conversation.getOwner().getProfileImage()
+        );
+
+        response.put(
                 "updatedAt",
                 conversation.getUpdatedAt()
         );
 
-        // Counts are returned with the conversation list so the UI does not
-        // need one messages API request per conversation.
         response.put(
                 "messageCount",
-                messageRepository.countMessagesByConversationId(conversation.getId())
+                messageRepository.countMessagesByConversationId(
+                        conversation.getId()
+                )
         );
+
         response.put(
                 "unreadCount",
                 messageRepository.countUnreadMessages(
@@ -483,6 +491,7 @@ public class ChatServiceImpl implements ChatService {
 
         return response;
     }
+
 
     // ==========================================
     // MESSAGE RESPONSE
