@@ -1,22 +1,37 @@
-
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Client } from "@stomp/stompjs";
 
-const WS_URL =
-  import.meta.env.VITE_WS_URL || "ws://localhost:8080/ws";
+const WS_URL = import.meta.env.VITE_WS_URL || "ws://localhost:8080/ws";
+
+const turnUrls = import.meta.env.VITE_TURN_URL;
+const turnUsername = import.meta.env.VITE_TURN_USERNAME;
+const turnCredential = import.meta.env.VITE_TURN_CREDENTIAL;
+
+const iceServers = [
+  { urls: "stun:stun.l.google.com:19302" },
+  { urls: "stun:stun1.l.google.com:19302" },
+];
+
+if (turnUrls && turnUsername && turnCredential) {
+  iceServers.push({
+    urls: turnUrls.split(",").map((url) => url.trim()),
+    username: turnUsername,
+    credential: turnCredential,
+  });
+}
 
 const ICE_SERVERS = {
-  iceServers: [
-    { urls: "stun:stun.l.google.com:19302" },
-    { urls: "stun:stun1.l.google.com:19302" },
-  ],
+  iceServers,
+  iceCandidatePoolSize: 10,
 };
 
 const TERMINAL_STATES = ["busy", "rejected", "ended"];
 
+
 export default function useWebRTCCall({ enabled }) {
   const clientRef = useRef(null);
   const peerRef = useRef(null);
+const peerFailureHandledRef = useRef(false);
 
   const screenStreamRef = useRef(null);
   const cameraTrackRef = useRef(null);
@@ -39,6 +54,7 @@ export default function useWebRTCCall({ enabled }) {
 
   // Prevent duplicate offer generation.
   const offerInProgressRef = useRef(false);
+const disconnectTimerRef = useRef(null);
 
   const [connected, setConnected] = useState(false);
   const [callState, setCallState] = useState("idle");
@@ -122,36 +138,49 @@ export default function useWebRTCCall({ enabled }) {
   // =========================================
 
   const stopMedia = useCallback(() => {
-    if (screenStreamRef.current) {
-      screenStreamRef.current.getTracks().forEach((track) => {
-        track.onended = null;
-        track.stop();
-      });
-    }
+  if (disconnectTimerRef.current) {
+    clearTimeout(disconnectTimerRef.current);
+    disconnectTimerRef.current = null;
+  }
+peerFailureHandledRef.current = false;
 
-    screenStreamRef.current = null;
-
-    localStreamRef.current?.getTracks().forEach((track) => {
+  if (screenStreamRef.current) {
+    screenStreamRef.current.getTracks().forEach((track) => {
+      track.onended = null;
       track.stop();
     });
+  }
 
-    peerRef.current?.close();
+  screenStreamRef.current = null;
 
-    peerRef.current = null;
-    cameraTrackRef.current = null;
-    localStreamRef.current = null;
-    remoteStreamRef.current = null;
+  localStreamRef.current?.getTracks().forEach((track) => {
+    track.onended = null;
+    track.stop();
+  });
 
-    pendingCandidatesRef.current = [];
-    offerInProgressRef.current = false;
+  if (peerRef.current) {
+    peerRef.current.ontrack = null;
+    peerRef.current.onicecandidate = null;
+    peerRef.current.onconnectionstatechange = null;
+    peerRef.current.oniceconnectionstatechange = null;
+    peerRef.current.close();
+  }
 
-    setLocalStream(null);
-    setRemoteStream(null);
+  peerRef.current = null;
+  cameraTrackRef.current = null;
+  localStreamRef.current = null;
+  remoteStreamRef.current = null;
 
-    setIsMuted(false);
-    setIsCameraOff(false);
-    setIsScreenSharing(false);
-  }, []);
+  pendingCandidatesRef.current = [];
+  offerInProgressRef.current = false;
+
+  setLocalStream(null);
+  setRemoteStream(null);
+
+  setIsMuted(false);
+  setIsCameraOff(false);
+  setIsScreenSharing(false);
+}, []);
 
   // =========================================
   // RESET CALL
@@ -174,47 +203,144 @@ export default function useWebRTCCall({ enabled }) {
   // FINISH CALL
   // =========================================
 
-  const finishCallWithStatus = useCallback(
-    (status, message) => {
-      stopMedia();
+const finishCallWithStatus = useCallback(
+  (status, message) => {
+    stopMedia();
 
-      activeCallIdRef.current = null;
-      activeConversationIdRef.current = null;
+    activeCallIdRef.current = null;
+    activeConversationIdRef.current = null;
 
-      setIncomingCall(null);
+    setIncomingCall(null);
 
-      updateCallState(status);
+    updateCallState(status);
+    setError(message || "");
+  },
+  [stopMedia, updateCallState],
+);
 
-      setError(message);
-    },
-    [stopMedia, updateCallState],
-  );
+useEffect(() => {
+  if (!TERMINAL_STATES.includes(callState)) {
+    return;
+  }
+
+  const timer = setTimeout(() => {
+    if (TERMINAL_STATES.includes(callStateRef.current)) {
+      resetCall();
+    }
+  }, 3500);
+
+  return () => clearTimeout(timer);
+}, [callState, resetCall]);
 
   // =========================================
   // GET MEDIA
   // =========================================
 
-  const getMedia = useCallback(async (type) => {
-    if (!navigator.mediaDevices?.getUserMedia) {
+const getMedia = useCallback(async (type) => {
+  if (!navigator.mediaDevices?.getUserMedia) {
+    throw new Error("Camera and microphone access is not supported.");
+  }
+
+  // Reuse an existing compatible stream.
+  const existingStream = localStreamRef.current;
+
+  const hasAudio = existingStream
+    ?.getAudioTracks()
+    .some((track) => track.readyState === "live");
+
+  const hasVideo = existingStream
+    ?.getVideoTracks()
+    .some((track) => track.readyState === "live");
+
+  if (
+    existingStream?.active &&
+    hasAudio &&
+    (type !== "video" || hasVideo)
+  ) {
+    console.log("[CALL] Reusing existing stream");
+    return existingStream;
+  }
+
+  // Stop old stream before acquiring new devices.
+  if (existingStream) {
+    existingStream.getTracks().forEach((track) => track.stop());
+    localStreamRef.current = null;
+    cameraTrackRef.current = null;
+    setLocalStream(null);
+  }
+
+  let audioStream = null;
+  let videoStream = null;
+
+  try {
+    console.log("[CALL] Acquiring microphone...");
+
+    audioStream = await navigator.mediaDevices.getUserMedia({
+      audio: true,
+      video: false,
+    });
+
+    console.log("[CALL] Microphone acquired");
+
+    if (type === "video") {
+      console.log("[CALL] Acquiring camera...");
+
+      videoStream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: true,
+      });
+
+      console.log("[CALL] Camera acquired");
+    }
+
+    const combinedStream = new MediaStream([
+      ...audioStream.getAudioTracks(),
+      ...(videoStream?.getVideoTracks() || []),
+    ]);
+
+    localStreamRef.current = combinedStream;
+    cameraTrackRef.current =
+      combinedStream.getVideoTracks()[0] || null;
+
+    setLocalStream(combinedStream);
+
+    console.log("[CALL] Combined media acquired:", {
+      audio: combinedStream.getAudioTracks().length,
+      video: combinedStream.getVideoTracks().length,
+      active: combinedStream.active,
+    });
+
+    return combinedStream;
+
+  } catch (err) {
+    console.error("[CALL] Media acquisition failed:", {
+      name: err.name,
+      message: err.message,
+      type,
+    });
+
+    audioStream?.getTracks().forEach((track) => track.stop());
+    videoStream?.getTracks().forEach((track) => track.stop());
+
+    localStreamRef.current = null;
+    cameraTrackRef.current = null;
+    setLocalStream(null);
+
+    if (err.name === "NotReadableError") {
       throw new Error(
-        "Camera and microphone access is not supported.",
+        "Unable to start the microphone or camera. Check whether another application is using the device."
       );
     }
 
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: true,
-      video: type === "video",
-    });
+    if (err.name === "NotAllowedError") {
+      throw new Error(
+        "Microphone or camera permission denied."
+      );
+    }
 
-    localStreamRef.current = stream;
-
-    cameraTrackRef.current =
-      stream.getVideoTracks()[0] || null;
-
-    setLocalStream(stream);
-
-    return stream;
-  }, []);
+    throw err;
+  }
+}, []);
 
   // =========================================
   // SWITCH CAMERA
@@ -245,9 +371,7 @@ export default function useWebRTCCall({ enabled }) {
 
       const devices = await navigator.mediaDevices.enumerateDevices();
 
-      const cameras = devices.filter(
-        (device) => device.kind === "videoinput",
-      );
+      const cameras = devices.filter((device) => device.kind === "videoinput");
 
       if (cameras.length < 2) {
         setError("No alternative camera found.");
@@ -261,8 +385,7 @@ export default function useWebRTCCall({ enabled }) {
         (camera) => camera.deviceId === currentDeviceId,
       );
 
-      const nextCamera =
-        cameras[(currentIndex + 1) % cameras.length];
+      const nextCamera = cameras[(currentIndex + 1) % cameras.length];
 
       newStream = await navigator.mediaDevices.getUserMedia({
         audio: false,
@@ -350,9 +473,7 @@ export default function useWebRTCCall({ enabled }) {
     } catch (err) {
       console.error("[CALL] Unable to restore camera:", err);
 
-      setError(
-        "Unable to restore camera after screen sharing.",
-      );
+      setError("Unable to restore camera after screen sharing.");
     } finally {
       screenStream.getTracks().forEach((track) => track.stop());
     }
@@ -383,9 +504,7 @@ export default function useWebRTCCall({ enabled }) {
       setError("");
 
       if (!navigator.mediaDevices?.getDisplayMedia) {
-        throw new Error(
-          "Screen sharing is not supported by this browser.",
-        );
+        throw new Error("Screen sharing is not supported by this browser.");
       }
 
       displayStream = await navigator.mediaDevices.getDisplayMedia({
@@ -446,9 +565,7 @@ export default function useWebRTCCall({ enabled }) {
 
     for (const candidate of candidates) {
       try {
-        await pc.addIceCandidate(
-          new RTCIceCandidate(candidate),
-        );
+        await pc.addIceCandidate(new RTCIceCandidate(candidate));
       } catch (err) {
         console.error("[CALL] ICE candidate error:", err);
       }
@@ -459,79 +576,155 @@ export default function useWebRTCCall({ enabled }) {
   // CREATE PEER CONNECTION
   // =========================================
 
-  const createPeerConnection = useCallback(() => {
-    if (peerRef.current) {
-      return peerRef.current;
+const createPeerConnection = useCallback(() => {
+  // Reuse only a valid existing peer connection.
+  if (
+    peerRef.current &&
+    peerRef.current.signalingState !== "closed" &&
+    peerRef.current.connectionState !== "closed"
+  ) {
+    console.warn("[CALL] Reusing existing peer connection");
+    return peerRef.current;
+  }
+
+  peerRef.current = null;
+  peerFailureHandledRef.current = false;
+
+  const localStream = localStreamRef.current;
+
+  if (!localStream?.active) {
+    throw new Error("Local media stream is not available.");
+  }
+
+  const pc = new RTCPeerConnection(ICE_SERVERS);
+
+  peerRef.current = pc;
+
+  const remote = new MediaStream();
+
+  remoteStreamRef.current = remote;
+  setRemoteStream(remote);
+
+  // Add local tracks exactly once to this peer connection.
+  localStream.getTracks().forEach((track) => {
+    if (track.readyState === "live") {
+      pc.addTrack(track, localStream);
     }
+  });
 
-    const pc = new RTCPeerConnection(ICE_SERVERS);
+  pc.ontrack = (event) => {
+    const tracks = event.streams?.[0]?.getTracks() || [
+      event.track,
+    ];
 
-    peerRef.current = pc;
+    tracks.forEach((track) => {
+      const alreadyAdded = remote
+        .getTracks()
+        .some((existingTrack) => existingTrack.id === track.id);
 
-    const remote = new MediaStream();
-
-    remoteStreamRef.current = remote;
-
-    setRemoteStream(remote);
-
-    localStreamRef.current?.getTracks().forEach((track) => {
-      pc.addTrack(track, localStreamRef.current);
+      if (!alreadyAdded) {
+        remote.addTrack(track);
+      }
     });
 
-    pc.ontrack = (event) => {
-      const streams = event.streams?.[0];
+    setRemoteStream(remote);
+  };
 
-      if (streams) {
-        streams.getTracks().forEach((track) => {
+  pc.onicecandidate = (event) => {
+    if (!event.candidate) return;
+
+    const callId = activeCallIdRef.current;
+
+    if (!callId) return;
+
+    sendSignal("ICE_CANDIDATE", callId, {
+      candidate: event.candidate.toJSON(),
+    });
+  };
+
+  const handleConnectionFailure = (message) => {
+    if (peerFailureHandledRef.current) return;
+
+    peerFailureHandledRef.current = true;
+
+    if (disconnectTimerRef.current) {
+      clearTimeout(disconnectTimerRef.current);
+      disconnectTimerRef.current = null;
+    }
+
+    const callId = activeCallIdRef.current;
+
+    if (callId) {
+      sendSignal("HANGUP", callId);
+    }
+
+    finishCallWithStatus("ended", message);
+  };
+
+  pc.onconnectionstatechange = () => {
+    console.log(
+      "[CALL] Peer connection state:",
+      pc.connectionState
+    );
+
+    if (pc.connectionState === "connected") {
+      if (disconnectTimerRef.current) {
+        clearTimeout(disconnectTimerRef.current);
+        disconnectTimerRef.current = null;
+      }
+
+      peerFailureHandledRef.current = false;
+      updateCallState("connected");
+      setError("");
+
+      return;
+    }
+
+    if (pc.connectionState === "disconnected") {
+      setError("Connection interrupted. Trying to reconnect...");
+
+      if (!disconnectTimerRef.current) {
+        disconnectTimerRef.current = setTimeout(() => {
           if (
-            !remote.getTracks().some(
-              (existing) => existing.id === track.id,
-            )
+            peerRef.current === pc &&
+            pc.connectionState === "disconnected"
           ) {
-            remote.addTrack(track);
+            handleConnectionFailure(
+              "The call was disconnected."
+            );
           }
-        });
-      } else if (
-        event.track &&
-        !remote.getTracks().some(
-          (existing) => existing.id === event.track.id,
-        )
-      ) {
-        remote.addTrack(event.track);
+        }, 10000);
       }
 
-      setRemoteStream(remote);
-    };
+      return;
+    }
 
-    pc.onicecandidate = (event) => {
-      if (!event.candidate) return;
+    if (pc.connectionState === "failed") {
+      handleConnectionFailure(
+        "Connection failed. Check your network and try again."
+      );
+    }
+  };
 
-      const callId = activeCallIdRef.current;
+  pc.oniceconnectionstatechange = () => {
+    console.log(
+      "[CALL] ICE connection state:",
+      pc.iceConnectionState
+    );
 
-      if (!callId) return;
+    if (pc.iceConnectionState === "failed") {
+      handleConnectionFailure(
+        "Network connection failed. Please try again."
+      );
+    }
+  };
 
-      sendSignal("ICE_CANDIDATE", callId, {
-        candidate: event.candidate.toJSON(),
-      });
-    };
-
-    pc.onconnectionstatechange = () => {
-      if (pc.connectionState === "connected") {
-        updateCallState("connected");
-        setError("");
-      }
-
-      if (pc.connectionState === "failed") {
-        setError("Connection failed. Check your network.");
-      }
-
-      if (pc.connectionState === "disconnected") {
-        setError("Connection interrupted.");
-      }
-    };
-
-    return pc;
-  }, [sendSignal, updateCallState]);
+  return pc;
+}, [
+  sendSignal,
+  updateCallState,
+  finishCallWithStatus,
+]);
 
   // =========================================
   // START OUTGOING CALL
@@ -581,11 +774,7 @@ export default function useWebRTCCall({ enabled }) {
 
         createPeerConnection();
 
-        const sent = sendSignal(
-          "INVITE",
-          callId,
-          { callType: type },
-        );
+        const sent = sendSignal("INVITE", callId, { callType: type });
 
         if (!sent) {
           resetCall();
@@ -612,67 +801,92 @@ export default function useWebRTCCall({ enabled }) {
   // ACCEPT INCOMING CALL
   // =========================================
 
-  const acceptCall = useCallback(async () => {
-    if (!incomingCall) return;
+const acceptCall = useCallback(async () => {
+  if (!incomingCall) return;
 
-    // Prevent multiple clicks or duplicate acceptance.
-    if (callStateRef.current !== "ringing") {
-      console.warn(
-        "[CALL] Accept ignored. Current state:",
-        callStateRef.current,
-      );
-      return;
+  if (callStateRef.current !== "ringing") {
+    console.warn(
+      "[CALL] Accept ignored. Current state:",
+      callStateRef.current
+    );
+    return;
+  }
+
+  const { callId, payload, conversationId } = incomingCall;
+
+  const type = payload?.callType === "video" ? "video" : "audio";
+
+  try {
+    setError("");
+
+    // Set call references
+    activeCallIdRef.current = callId;
+    activeConversationIdRef.current = conversationId;
+
+    setCallType(type);
+    updateCallState("connecting");
+
+    console.log("[CALL] Accepting incoming call:", {
+      callId,
+      conversationId,
+      type,
+    });
+
+    // Acquire microphone/camera
+    const stream = await getMedia(type);
+
+    if (!stream?.active) {
+      throw new Error("Unable to start microphone or camera.");
     }
 
-    const { callId, payload, conversationId } = incomingCall;
+    console.log("[CALL] Receiver media acquired:", {
+      audioTracks: stream.getAudioTracks().length,
+      videoTracks: stream.getVideoTracks().length,
+    });
 
-    try {
-      setError("");
+    // Create peer connection after media acquisition
+    createPeerConnection();
 
-      // Reserve the call before requesting media.
-      updateCallState("connecting");
+    // Notify caller that receiver accepted
+    const sent = sendSignal(
+      "ACCEPT",
+      callId,
+      {},
+      conversationId
+    );
 
-      activeCallIdRef.current = callId;
-      activeConversationIdRef.current = conversationId;
-
-      const type =
-        payload?.callType === "video" ? "video" : "audio";
-
-      setCallType(type);
-
-      console.log("[CALL] Accepting incoming call:", {
-        callId,
-        conversationId,
-      });
-
-      await getMedia(type);
-
-      createPeerConnection();
-
-      const sent = sendSignal("ACCEPT", callId);
-
-      if (!sent) {
-        resetCall();
-        return;
-      }
-
-      setIncomingCall(null);
-    } catch (err) {
-      console.error("[CALL] Accept call error:", err);
-
-      setError(err.message || "Unable to accept the call.");
-
-      resetCall();
+    if (!sent) {
+      throw new Error("Unable to notify caller that the call was accepted.");
     }
-  }, [
-    incomingCall,
-    getMedia,
-    createPeerConnection,
-    sendSignal,
-    resetCall,
-    updateCallState,
-  ]);
 
+    setIncomingCall(null);
+
+    console.log("[CALL] Call accepted successfully.");
+
+  } catch (err) {
+    console.error("[CALL] Receiver acceptance failed:", {
+      name: err.name,
+      message: err.message,
+    });
+
+    const message =
+      err.name === "NotReadableError" ||
+      err.name === "TrackStartError"
+        ? "Your microphone or camera is being used by another application."
+        : err.message || "Unable to accept the call.";
+
+    // Do not send REJECT here. This is a technical failure,
+    // not an intentional user rejection.
+    finishCallWithStatus("ended", message);
+  }
+}, [
+  incomingCall,
+  getMedia,
+  createPeerConnection,
+  sendSignal,
+  updateCallState,
+  finishCallWithStatus,
+]);
   // =========================================
   // REJECT INCOMING CALL
   // =========================================
@@ -682,12 +896,7 @@ export default function useWebRTCCall({ enabled }) {
 
     const { callId, conversationId } = incomingCall;
 
-    sendSignal(
-      "REJECT",
-      callId,
-      {},
-      conversationId,
-    );
+    sendSignal("REJECT", callId, {}, conversationId);
 
     resetCall();
   }, [incomingCall, sendSignal, resetCall]);
@@ -711,8 +920,7 @@ export default function useWebRTCCall({ enabled }) {
   // =========================================
 
   const toggleMute = useCallback(() => {
-    const tracks =
-      localStreamRef.current?.getAudioTracks() || [];
+    const tracks = localStreamRef.current?.getAudioTracks() || [];
 
     if (!tracks.length) return;
 
@@ -730,8 +938,7 @@ export default function useWebRTCCall({ enabled }) {
   // =========================================
 
   const toggleCamera = useCallback(() => {
-    const tracks =
-      localStreamRef.current?.getVideoTracks() || [];
+    const tracks = localStreamRef.current?.getVideoTracks() || [];
 
     if (!tracks.length) return;
 
@@ -747,6 +954,21 @@ export default function useWebRTCCall({ enabled }) {
   // =========================================
   // GLOBAL WEBSOCKET CONNECTION
   // =========================================
+
+  useEffect(() => {
+  if (!TERMINAL_STATES.includes(callState)) {
+    return;
+  }
+
+  const timer = window.setTimeout(() => {
+    if (TERMINAL_STATES.includes(callStateRef.current)) {
+      resetCall();
+    }
+  }, 4000);
+
+  return () => window.clearTimeout(timer);
+}, [callState, resetCall]);
+
 
   useEffect(() => {
     if (!enabled) {
@@ -780,88 +1002,66 @@ export default function useWebRTCCall({ enabled }) {
 
         setConnected(true);
 
-        client.subscribe(
-          "/user/queue/calls",
-          async (message) => {
-            try {
-              const event = JSON.parse(message.body);
+        client.subscribe("/user/queue/calls", async (message) => {
+          try {
+            const event = JSON.parse(message.body);
 
-              const {
-                conversationId,
-                callId,
-                type,
-                payload = {},
-              } = event;
+            const { conversationId, callId, type, payload = {} } = event;
 
-              console.log("[CALL] Received signal:", {
-                type,
-                callId,
-                conversationId,
-                currentState: callStateRef.current,
-                activeCallId: activeCallIdRef.current,
-              });
+            console.log("[CALL] Received signal:", {
+              type,
+              callId,
+              conversationId,
+              currentState: callStateRef.current,
+              activeCallId: activeCallIdRef.current,
+            });
 
-              // =================================
-              // INCOMING INVITATION
-              // =================================
+            // =================================
+            // INCOMING INVITATION
+            // =================================
 
-              if (type === "INVITE") {
-                const currentCallId =
-                  activeCallIdRef.current;
+            if (type === "INVITE") {
+              const currentCallId = activeCallIdRef.current;
 
-                const currentConversationId =
-                  activeConversationIdRef.current;
+              const currentConversationId = activeConversationIdRef.current;
 
-                const currentState =
-                  callStateRef.current;
+              const currentState = callStateRef.current;
 
-                const inviteKey =
-                  `${conversationId}:${callId}`;
+              const inviteKey = `${conversationId}:${callId}`;
 
-                // Ignore duplicate delivery for this call.
-                if (
-                  handledInvitesRef.current.has(inviteKey)
-                ) {
-                  console.warn(
-                    "[CALL] Duplicate INVITE ignored:",
-                    inviteKey,
-                  );
-                  return;
-                }
+              // Ignore duplicate delivery for this call.
+              if (handledInvitesRef.current.has(inviteKey)) {
+                console.warn("[CALL] Duplicate INVITE ignored:", inviteKey);
+                return;
+              }
 
-                // Ignore the same currently active call.
-                if (
-                  currentCallId &&
-                  String(currentCallId) === String(callId) &&
-                  Number(currentConversationId) ===
-                    Number(conversationId)
-                ) {
-                  handledInvitesRef.current.add(inviteKey);
+              // Ignore the same currently active call.
+              if (
+                currentCallId &&
+                String(currentCallId) === String(callId) &&
+                Number(currentConversationId) === Number(conversationId)
+              ) {
+                handledInvitesRef.current.add(inviteKey);
 
-                  console.warn(
-                    "[CALL] Active INVITE ignored:",
-                    callId,
-                  );
-                  return;
-                }
+                console.warn("[CALL] Active INVITE ignored:", callId);
+                return;
+              }
 
-                // A previous call has completed.
-                if (TERMINAL_STATES.includes(currentState)) {
-                  console.log(
-                    "[CALL] Clearing previous completed call:",
-                    currentState,
-                  );
+              // A previous call has completed.
+              if (TERMINAL_STATES.includes(currentState)) {
+                console.log(
+                  "[CALL] Clearing previous completed call:",
+                  currentState,
+                );
 
-                  resetCall();
-                } else if (currentState !== "idle") {
+                resetCall();
+              } else if (currentState !== "idle") {
   console.error("[CALL][BUSY DIAGNOSTIC]", {
     currentState,
     currentCallId,
     incomingCallId: callId,
     currentConversationId,
     incomingConversationId: conversationId,
-    inviteKey,
-    handledBefore: handledInvitesRef.current.has(inviteKey),
     timestamp: new Date().toISOString(),
   });
 
@@ -879,254 +1079,231 @@ export default function useWebRTCCall({ enabled }) {
   return;
 }
 
-                // Register this invitation before updating UI.
-                handledInvitesRef.current.add(inviteKey);
+              // Register this invitation before updating UI.
+              handledInvitesRef.current.add(inviteKey);
 
-                // Keep the set bounded.
-                if (handledInvitesRef.current.size > 100) {
-                  const firstKey =
-                    handledInvitesRef.current.values().next().value;
+              // Keep the set bounded.
+              if (handledInvitesRef.current.size > 100) {
+                const firstKey = handledInvitesRef.current
+                  .values()
+                  .next().value;
 
-                  handledInvitesRef.current.delete(firstKey);
-                }
-
-                activeCallIdRef.current = callId;
-                activeConversationIdRef.current = conversationId;
-
-                setCallType(
-                  payload.callType === "video"
-                    ? "video"
-                    : "audio",
-                );
-
-                setIncomingCall(event);
-
-                updateCallState("ringing");
-
-                console.log(
-                  "[CALL] Incoming invitation registered:",
-                  {
-                    callId,
-                    conversationId,
-                  },
-                );
-
-                return;
+                handledInvitesRef.current.delete(firstKey);
               }
 
-              // =================================
-              // IGNORE UNRELATED CALLS
-              // =================================
+              activeCallIdRef.current = callId;
+              activeConversationIdRef.current = conversationId;
 
-              if (
-                String(callId) !==
-                  String(activeCallIdRef.current) ||
-                Number(conversationId) !==
-                  Number(activeConversationIdRef.current)
-              ) {
-                console.warn(
-                  "[CALL] Ignoring unrelated signal:",
-                  {
-                    type,
-                    callId,
-                    activeCallId: activeCallIdRef.current,
-                  },
-                );
+              setCallType(payload.callType === "video" ? "video" : "audio");
 
-                return;
-              }
+              setIncomingCall(event);
 
-              // =================================
-              // ACCEPT
-              // =================================
+              updateCallState("ringing");
 
-              if (type === "ACCEPT") {
-                updateCallState("connecting");
+              console.log("[CALL] Incoming invitation registered:", {
+                callId,
+                conversationId,
+              });
 
-                setError("");
-
-                const pc = peerRef.current;
-
-                if (!pc) {
-                  setError("Peer connection is unavailable.");
-                  return;
-                }
-
-                // Avoid creating multiple offers.
-                if (offerInProgressRef.current) {
-                  console.warn(
-                    "[CALL] Duplicate ACCEPT ignored.",
-                  );
-                  return;
-                }
-
-                offerInProgressRef.current = true;
-
-                try {
-                  const offer = await pc.createOffer();
-
-                  await pc.setLocalDescription(offer);
-
-                  sendSignal("OFFER", callId, {
-                    type: offer.type,
-                    sdp: offer.sdp,
-                  });
-                } finally {
-                  offerInProgressRef.current = false;
-                }
-
-                return;
-              }
-
-              // =================================
-              // REJECT
-              // =================================
-
-              if (type === "REJECT") {
-                finishCallWithStatus(
-                  "rejected",
-                  "The other user rejected your call.",
-                );
-
-                return;
-              }
-
-              // =================================
-              // BUSY
-              // =================================
-
-              if (type === "BUSY") {
-                finishCallWithStatus(
-                  "busy",
-                  "The other user is currently busy.",
-                );
-
-                return;
-              }
-
-              // =================================
-              // HANGUP
-              // =================================
-
-              if (type === "HANGUP") {
-                finishCallWithStatus(
-                  "ended",
-                  "The call has ended.",
-                );
-
-                return;
-              }
-
-              // =================================
-              // OFFER
-              // =================================
-
-              if (type === "OFFER") {
-                const pc = peerRef.current;
-
-                if (!pc) {
-                  console.error(
-                    "[CALL] OFFER received without peer connection.",
-                  );
-                  return;
-                }
-
-                await pc.setRemoteDescription(
-                  new RTCSessionDescription(payload),
-                );
-
-                await flushPendingCandidates();
-
-                const answer = await pc.createAnswer();
-
-                await pc.setLocalDescription(answer);
-
-                sendSignal("ANSWER", callId, {
-                  type: answer.type,
-                  sdp: answer.sdp,
-                });
-
-                return;
-              }
-
-              // =================================
-              // ANSWER
-              // =================================
-
-              if (type === "ANSWER") {
-                const pc = peerRef.current;
-
-                if (!pc) return;
-
-                await pc.setRemoteDescription(
-                  new RTCSessionDescription(payload),
-                );
-
-                await flushPendingCandidates();
-
-                updateCallState("connecting");
-
-                setError("");
-
-                return;
-              }
-
-              // =================================
-              // ICE CANDIDATE
-              // =================================
-
-              if (type === "ICE_CANDIDATE") {
-                const candidate = payload.candidate;
-
-                if (!candidate) return;
-
-                const pc = peerRef.current;
-
-                if (!pc || !pc.remoteDescription) {
-                  pendingCandidatesRef.current.push(candidate);
-                } else {
-                  await pc.addIceCandidate(
-                    new RTCIceCandidate(candidate),
-                  );
-                }
-              }
-            } catch (err) {
-              console.error(
-                "[CALL] Signaling processing error:",
-                err,
-              );
-
-              setError(
-                err.message ||
-                  "Unable to process call signaling.",
-              );
+              return;
             }
-          },
-        );
+
+            // =================================
+            // IGNORE UNRELATED CALLS
+            // =================================
+
+            if (
+              String(callId) !== String(activeCallIdRef.current) ||
+              Number(conversationId) !== Number(activeConversationIdRef.current)
+            ) {
+              console.warn("[CALL] Ignoring unrelated signal:", {
+                type,
+                callId,
+                activeCallId: activeCallIdRef.current,
+              });
+
+              return;
+            }
+
+            // =================================
+            // ACCEPT
+            // =================================
+
+            if (type === "ACCEPT") {
+              updateCallState("connecting");
+
+              setError("");
+
+              const pc = peerRef.current;
+
+              if (!pc) {
+                setError("Peer connection is unavailable.");
+                return;
+              }
+
+              // Avoid creating multiple offers.
+              if (offerInProgressRef.current) {
+                console.warn("[CALL] Duplicate ACCEPT ignored.");
+                return;
+              }
+
+              offerInProgressRef.current = true;
+
+              try {
+                const offer = await pc.createOffer();
+
+                await pc.setLocalDescription(offer);
+
+                sendSignal("OFFER", callId, {
+                  type: offer.type,
+                  sdp: offer.sdp,
+                });
+              } finally {
+                offerInProgressRef.current = false;
+              }
+
+              return;
+            }
+
+            // =================================
+            // REJECT
+            // =================================
+
+            if (type === "REJECT") {
+              finishCallWithStatus(
+                "rejected",
+                "The other user rejected your call.",
+              );
+
+              return;
+            }
+
+            // =================================
+            // BUSY
+            // =================================
+
+            if (type === "BUSY") {
+              finishCallWithStatus("busy", "The other user is currently busy.");
+
+              return;
+            }
+
+            // =================================
+            // HANGUP
+            // =================================
+
+            if (type === "HANGUP") {
+              finishCallWithStatus("ended", "The call has ended.");
+
+              return;
+            }
+
+            // =================================
+            // OFFER
+            // =================================
+
+            if (type === "OFFER") {
+              const pc = peerRef.current;
+
+              if (!pc) {
+                console.error("[CALL] OFFER received without peer connection.");
+                return;
+              }
+
+              await pc.setRemoteDescription(new RTCSessionDescription(payload));
+
+              await flushPendingCandidates();
+
+              const answer = await pc.createAnswer();
+
+              await pc.setLocalDescription(answer);
+
+              sendSignal("ANSWER", callId, {
+                type: answer.type,
+                sdp: answer.sdp,
+              });
+
+              return;
+            }
+
+            // =================================
+            // ANSWER
+            // =================================
+
+            if (type === "ANSWER") {
+              const pc = peerRef.current;
+
+              if (!pc) return;
+
+              await pc.setRemoteDescription(new RTCSessionDescription(payload));
+
+              await flushPendingCandidates();
+
+              updateCallState("connecting");
+
+              setError("");
+
+              return;
+            }
+
+            // =================================
+            // ICE CANDIDATE
+            // =================================
+
+            if (type === "ICE_CANDIDATE") {
+              const candidate = payload.candidate;
+
+              if (!candidate) return;
+
+              const pc = peerRef.current;
+
+              if (!pc || !pc.remoteDescription) {
+                pendingCandidatesRef.current.push(candidate);
+              } else {
+                await pc.addIceCandidate(new RTCIceCandidate(candidate));
+              }
+            }
+          } catch (err) {
+            console.error("[CALL] Signaling processing error:", err);
+
+            setError(err.message || "Unable to process call signaling.");
+          }
+        });
       },
 
       onDisconnect: () => {
-        if (disposed) return;
+  if (disposed) return;
 
-        console.warn("[CALL] WebSocket disconnected.");
+  console.warn("[CALL] WebSocket disconnected.");
 
-        setConnected(false);
-      },
+  setConnected(false);
+
+  if (callStateRef.current !== "idle") {
+    finishCallWithStatus(
+      "ended",
+      "Call signaling disconnected. Please call again.",
+    );
+  }
+},
 
       onStompError: (frame) => {
-        console.error(
-          "[CALL] STOMP error:",
-          frame.headers?.message,
-        );
+        console.error("[CALL] STOMP error:", frame.headers?.message);
 
         setError("Call signaling connection error.");
       },
 
       onWebSocketError: (event) => {
-        console.error("[CALL] WebSocket error:", event);
+  console.error("[CALL] WebSocket error:", event);
 
-        setConnected(false);
-      },
+  setConnected(false);
+
+  if (callStateRef.current !== "idle") {
+    finishCallWithStatus(
+      "ended",
+      "Call signaling connection was lost.",
+    );
+  }
+},
     });
 
     clientRef.current = client;

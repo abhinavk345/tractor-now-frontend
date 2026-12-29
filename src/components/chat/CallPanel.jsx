@@ -1,29 +1,65 @@
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import "./CallPanel.css";
 
 // ============================================
 // Custom ringtone
 // ============================================
 
+const testReceiverDevices = async () => {
+  // Test microphone independently
+  try {
+    const audio = await navigator.mediaDevices.getUserMedia({
+      audio: true,
+      video: false,
+    });
+
+    console.log("[TEST] Microphone WORKING");
+
+    audio.getTracks().forEach((track) => track.stop());
+  } catch (error) {
+    console.error("[TEST] Microphone FAILED:", {
+      name: error.name,
+      message: error.message,
+    });
+  }
+
+  // Test camera independently
+  try {
+    const video = await navigator.mediaDevices.getUserMedia({
+      audio: false,
+      video: true,
+    });
+
+    console.log("[TEST] Camera WORKING");
+
+    video.getTracks().forEach((track) => track.stop());
+  } catch (error) {
+    console.error("[TEST] Camera FAILED:", {
+      name: error.name,
+      message: error.message,
+    });
+  }
+};
+
 const useCallRingtone = (enabled) => {
   const audioRef = useRef(null);
 
   useEffect(() => {
     if (!enabled) {
-      return;
+      return undefined;
     }
 
     const ringtone = new Audio("/IphoneRingtone.mp3");
 
     ringtone.loop = true;
-    ringtone.volume = 1;
+    ringtone.volume = 0.8;
     ringtone.preload = "auto";
 
     audioRef.current = ringtone;
 
     ringtone.play().catch((error) => {
-      console.warn("Ringtone playback blocked:", error);
+      console.warn("[CALL] Ringtone playback blocked:", error);
     });
 
     return () => {
@@ -33,6 +69,33 @@ const useCallRingtone = (enabled) => {
       audioRef.current = null;
     };
   }, [enabled]);
+};
+
+// ============================================
+// Video attachment
+// ============================================
+
+const useVideoStream = (videoRef, stream, muted = false) => {
+  useEffect(() => {
+    const video = videoRef?.current;
+
+    if (!video) return undefined;
+
+    video.srcObject = stream || null;
+    video.muted = muted;
+
+    if (stream) {
+      video.play().catch((error) => {
+        console.warn("[CALL] Video autoplay blocked:", error);
+      });
+    }
+
+    return () => {
+      if (video.srcObject === stream) {
+        video.srcObject = null;
+      }
+    };
+  }, [videoRef, stream, muted]);
 };
 
 // ============================================
@@ -49,6 +112,9 @@ const CallPanel = ({ call }) => {
 
     localVideoRef,
     remoteVideoRef,
+
+    localStream,
+    remoteStream,
 
     isMuted = false,
     isCameraOff = false,
@@ -69,23 +135,19 @@ const CallPanel = ({ call }) => {
   } = call || {};
 
   // ============================================
-  // Normalize call state
+  // Normalize state
   // ============================================
 
-  const normalizedState = String(
-    callState || "idle"
-  ).toLowerCase();
+  const normalizedState = String(callState || "idle").toLowerCase();
 
   // ============================================
-  // Call state conditions
+  // Call conditions
   // ============================================
 
   const isIncomingRinging =
-    Boolean(incomingCall) &&
-    normalizedState === "ringing";
+    Boolean(incomingCall) && normalizedState === "ringing";
 
-  const isOutgoingCalling =
-    normalizedState === "calling";
+  const isOutgoingCalling = normalizedState === "calling";
 
   const isConnecting =
     normalizedState === "connecting" ||
@@ -97,13 +159,10 @@ const CallPanel = ({ call }) => {
     normalizedState === "active";
 
   const isBusy = normalizedState === "busy";
-
   const isRejected = normalizedState === "rejected";
-
   const isEnded = normalizedState === "ended";
 
-  const isCompleted =
-    isBusy || isRejected || isEnded;
+  const isCompleted = isBusy || isRejected || isEnded;
 
   const isActiveCall =
     isIncomingRinging ||
@@ -112,18 +171,33 @@ const CallPanel = ({ call }) => {
     isConnected;
 
   // ============================================
+  // Attach video streams
+  // ============================================
+
+  // Local preview must be muted to avoid audio feedback.
+  useVideoStream(localVideoRef, localStream, true);
+
+  // Remote video must NOT be muted.
+  useVideoStream(remoteVideoRef, remoteStream, false);
+
+  // ============================================
   // Ringtone
   // ============================================
 
   const shouldPlayRingtone =
-    isIncomingRinging ||
-    isOutgoingCalling ||
-    (
-      normalizedState === "ringing" &&
-      !isConnected
-    );
+    isIncomingRinging || isOutgoingCalling;
 
   useCallRingtone(shouldPlayRingtone);
+
+  // ============================================
+  // Reset minimized state on new call
+  // ============================================
+
+  useEffect(() => {
+    if (isIncomingRinging || isOutgoingCalling) {
+      setMinimized(false);
+    }
+  }, [incomingCall?.callId, isIncomingRinging, isOutgoingCalling]);
 
   // ============================================
   // Call handlers
@@ -150,15 +224,10 @@ const CallPanel = ({ call }) => {
   };
 
   const handleClose = () => {
-    endCall?.();
-    setMinimized(false);
-  };
+    if (isActiveCall) {
+      endCall?.();
+    }
 
-  const handleMinimize = () => {
-    setMinimized(true);
-  };
-
-  const handleMaximize = () => {
     setMinimized(false);
   };
 
@@ -210,6 +279,9 @@ const CallPanel = ({ call }) => {
       case "calling":
         return "Waiting for the other user to respond...";
 
+      case "ringing":
+        return "Your phone is ringing.";
+
       case "connecting":
       case "accepted":
         return "Establishing your connection...";
@@ -250,34 +322,35 @@ const CallPanel = ({ call }) => {
       className={`call-window ${
         minimized ? "call-window-minimized" : ""
       }`}
+      role="dialog"
+      aria-label="TractorNow call"
+      aria-live="polite"
     >
-      {/* ========================================
-          Header
-      ======================================== */}
+      {/* Header */}
 
       <div className="call-window-header">
-
         <span className="call-window-title">
           {getCallStatus()}
         </span>
 
         <div className="call-window-controls">
-
           {!isCompleted && (
             <button
               type="button"
               title="Minimize"
-              onClick={handleMinimize}
+              aria-label="Minimize call window"
+              onClick={() => setMinimized(true)}
             >
               −
             </button>
           )}
 
-          {!isCompleted && (
+          {minimized && !isCompleted && (
             <button
               type="button"
               title="Maximize"
-              onClick={handleMaximize}
+              aria-label="Maximize call window"
+              onClick={() => setMinimized(false)}
             >
               □
             </button>
@@ -286,48 +359,38 @@ const CallPanel = ({ call }) => {
           <button
             type="button"
             title={isCompleted ? "Close" : "End call"}
+            aria-label={isCompleted ? "Close call window" : "End call"}
             className="call-close-button"
-            onClick={
-              isCompleted
-                ? handleClose
-                : handleEndCall
-            }
+            onClick={isCompleted ? handleClose : handleEndCall}
           >
             ×
           </button>
-
         </div>
       </div>
 
-      {/* ========================================
-          Main Content
-      ======================================== */}
+      {/* Main content */}
 
       {!minimized && (
         <div className="call-window-content">
-
-          {/* ====================================
-              Incoming Call
-          ==================================== */}
+          {/* Incoming call */}
 
           {isIncomingRinging ? (
-
             <div className="incoming-call">
-
               <div className="incoming-call-icon">
                 {callType === "video" ? "📹" : "📞"}
               </div>
 
-              <h2>
-                Incoming {callType} call
-              </h2>
+              <h2>Incoming {callType} call</h2>
 
-              <p>
-                Someone is calling you.
-              </p>
+              <p>Someone is calling you.</p>
+
+              {error && (
+                <p className="call-error" role="alert">
+                  {error}
+                </p>
+              )}
 
               <div className="incoming-call-actions">
-
                 <button
                   type="button"
                   className="call-accept-btn"
@@ -345,33 +408,19 @@ const CallPanel = ({ call }) => {
                   <span>✕</span>
                   Reject
                 </button>
-
               </div>
             </div>
-
           ) : isCompleted ? (
-
-            /* ==================================
-               Completed Call Screen
-            ================================== */
+            /* Completed call */
 
             <div className="active-call call-completed">
-
               <div className="incoming-call-icon">
-                {isBusy
-                  ? "📵"
-                  : isRejected
-                    ? "☎️"
-                    : "📞"}
+                {isBusy ? "📵" : isRejected ? "☎️" : "📞"}
               </div>
 
-              <h3>
-                {getCallStatus()}
-              </h3>
+              <h3>{getCallStatus()}</h3>
 
-              <p>
-                {getStatusDescription()}
-              </p>
+              <p>{getStatusDescription()}</p>
 
               {error && (
                 <p className="call-error" role="alert">
@@ -386,44 +435,65 @@ const CallPanel = ({ call }) => {
               >
                 Close
               </button>
-
             </div>
-
           ) : (
-
-            /* ==================================
-               Active / Outgoing Call Screen
-            ================================== */
+            /* Active / outgoing call */
 
             <div className="active-call">
-
-              <h3>
-                {getCallStatus()}
-              </h3>
+              <h3>{getCallStatus()}</h3>
 
               <p className="call-status-description">
                 {getStatusDescription()}
               </p>
 
-              {/* Video Area */}
+              {/* Video area */}
 
-              <div className="call-video-container">
+              <div
+                className={`call-video-container ${
+                  callType === "audio" ? "audio-call-container" : ""
+                }`}
+              >
+                {callType === "video" ? (
+                  <>
+                    {/* Remote video: main screen */}
 
-                <video
-                  ref={remoteVideoRef}
-                  autoPlay
-                  playsInline
-                  className="remote-video"
-                />
+                    <video
+                      ref={remoteVideoRef}
+                      autoPlay
+                      playsInline
+                      className="remote-video"
+                    />
 
-                {callType === "video" && (
-                  <video
-                    ref={localVideoRef}
-                    autoPlay
-                    muted
-                    playsInline
-                    className="local-video"
-                  />
+                    {/* Local video: small preview */}
+
+                    <video
+                      ref={localVideoRef}
+                      autoPlay
+                      muted
+                      playsInline
+                      className={`local-video ${
+                        isCameraOff ? "camera-disabled" : ""
+                      }`}
+                    />
+
+                    {isCameraOff && !isScreenSharing && (
+                      <div className="camera-off-overlay">
+                        Camera is off
+                      </div>
+                    )}
+                  </>
+                ) : (
+                  <div className="audio-call-visual">
+                    <div className="audio-call-avatar">
+                      📞
+                    </div>
+
+                    <span>
+                      {isConnected
+                        ? "Audio connected"
+                        : "Audio call"}
+                    </span>
+                  </div>
                 )}
 
                 {isOutgoingCalling && (
@@ -437,52 +507,36 @@ const CallPanel = ({ call }) => {
                     Connecting...
                   </div>
                 )}
-
               </div>
 
-              {/* =================================
-                  Call Controls
-              ================================= */}
+              {/* Call controls */}
 
               <div className="call-actions">
-
-                {/* Mute */}
-
                 <button
                   type="button"
                   onClick={toggleMute}
-                  className={
-                    isMuted ? "call-control-active" : ""
-                  }
+                  className={isMuted ? "call-control-active" : ""}
                   title={isMuted ? "Unmute" : "Mute"}
-                  disabled={!call?.localStream}
+                  disabled={!localStream}
                 >
                   {isMuted ? "Unmute" : "Mute"}
                 </button>
 
-                {/* Video Controls */}
-
                 {callType === "video" && (
                   <>
-
                     <button
                       type="button"
                       onClick={toggleCamera}
                       title="Toggle camera"
-                      disabled={!call?.localStream}
+                      disabled={!localStream}
                     >
-                      {isCameraOff
-                        ? "Camera On"
-                        : "Camera Off"}
+                      {isCameraOff ? "Camera On" : "Camera Off"}
                     </button>
 
                     <button
                       type="button"
                       onClick={switchCamera}
-                      disabled={
-                        isScreenSharing ||
-                        !call?.localStream
-                      }
+                      disabled={isScreenSharing || !localStream}
                       title="Switch camera"
                     >
                       Switch Camera
@@ -495,18 +549,13 @@ const CallPanel = ({ call }) => {
                           ? stopScreenShare
                           : startScreenShare
                       }
-                      disabled={!call?.localStream}
+                      disabled={!localStream}
                       title="Share screen"
                     >
-                      {isScreenSharing
-                        ? "Stop Sharing"
-                        : "Share Screen"}
+                      {isScreenSharing ? "Stop Sharing" : "Share Screen"}
                     </button>
-
                   </>
                 )}
-
-                {/* End Call */}
 
                 <button
                   type="button"
@@ -515,38 +564,26 @@ const CallPanel = ({ call }) => {
                 >
                   End Call
                 </button>
-
               </div>
-
-              {/* Error */}
 
               {error && (
                 <p className="call-error" role="alert">
                   {error}
                 </p>
               )}
-
             </div>
           )}
-
         </div>
       )}
 
-      {/* ========================================
-          Minimized Screen
-      ======================================== */}
+      {/* Minimized screen */}
 
       {minimized && (
         <div className="minimized-call-content">
-
-          <span>
-            {getCallStatus()}
-          </span>
+          <span>{getCallStatus()}</span>
 
           {isIncomingRinging ? (
-
             <>
-
               <button
                 type="button"
                 className="call-accept-btn"
@@ -562,11 +599,8 @@ const CallPanel = ({ call }) => {
               >
                 Reject
               </button>
-
             </>
-
           ) : isCompleted ? (
-
             <button
               type="button"
               className="end-call-button"
@@ -574,15 +608,19 @@ const CallPanel = ({ call }) => {
             >
               Close
             </button>
-
           ) : (
-
             <>
+              <button
+                type="button"
+                onClick={() => setMinimized(false)}
+              >
+                Open
+              </button>
 
               <button
                 type="button"
                 onClick={toggleMute}
-                disabled={!call?.localStream}
+                disabled={!localStream}
               >
                 {isMuted ? "Unmute" : "Mute"}
               </button>
@@ -594,14 +632,11 @@ const CallPanel = ({ call }) => {
               >
                 End
               </button>
-
+              
             </>
-
           )}
-
         </div>
       )}
-
     </div>
   );
 };

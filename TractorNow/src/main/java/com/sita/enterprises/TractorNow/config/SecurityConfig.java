@@ -303,6 +303,7 @@ public class SecurityConfig {
                 List.of(
                         "http://localhost:5173",
                         "http://192.168.1.6:5173",
+                        "https://192.168.1.6:5173",
                         "https://stopwatch-nibble-scenic.ngrok-free.dev",
                         "https://kdg8kt23-5173.inc1.devtunnels.ms"
                 )
