@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Client } from "@stomp/stompjs";
 
-const WS_URL = import.meta.env.VITE_WS_URL || "ws://localhost:8080/ws";
-
+// const WS_URL = import.meta.env.VITE_WS_URL || "ws://localhost:8080/ws";
+const WS_URL =
+  import.meta.env.VITE_WS_URL ||
+  `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}/ws`;
 const turnUrls = import.meta.env.VITE_TURN_URL;
 const turnUsername = import.meta.env.VITE_TURN_USERNAME;
 const turnCredential = import.meta.env.VITE_TURN_CREDENTIAL;
