@@ -1,6 +1,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import "./CallPanel.css";
+import GroupCallInvite from "../../../project/src/components/chat/GroupCallInvite";
 
 // ============================================
 // Custom ringtone
@@ -68,6 +69,10 @@ const CallPanel = ({ call }) => {
   const [minimized, setMinimized] = useState(false);
   const [maximized, setMaximized] = useState(false);
   const [position, setPosition] = useState(null);
+
+  // Group call UI state
+  const [showGroupInvite, setShowGroupInvite] = useState(false);
+  const [invitedUserIds, setInvitedUserIds] = useState([]);
 
   const dragRef = useRef(null);
 
@@ -156,6 +161,35 @@ const CallPanel = ({ call }) => {
       setPosition(null);
     }
   }, [incomingCall?.callId, isIncomingRinging, isOutgoingCalling]);
+
+  // ============================================
+  // Reset group invite UI when call ends
+  // ============================================
+
+  useEffect(() => {
+    if (!isActiveCall) {
+      setShowGroupInvite(false);
+      setInvitedUserIds([]);
+    }
+  }, [isActiveCall]);
+
+  // ============================================
+  // Group participant selection
+  // ============================================
+
+  const handleInviteUser = (user) => {
+    if (!user?.id) return;
+
+    setInvitedUserIds((previous) => {
+      if (previous.includes(user.id)) {
+        return previous;
+      }
+
+      return [...previous, user.id];
+    });
+
+    console.log("[GROUP CALL] Selected participant:", user);
+  };
 
   // ============================================
   // Drag / Move window
@@ -268,6 +302,8 @@ const CallPanel = ({ call }) => {
       endCall?.();
     }
 
+    setShowGroupInvite(false);
+    setInvitedUserIds([]);
     setMinimized(false);
     setMaximized(false);
   };
@@ -277,6 +313,8 @@ const CallPanel = ({ call }) => {
       endCall?.();
     }
 
+    setShowGroupInvite(false);
+    setInvitedUserIds([]);
     setMinimized(false);
     setMaximized(false);
   };
@@ -407,7 +445,11 @@ const CallPanel = ({ call }) => {
                 <button
                   type="button"
                   title={maximized ? "Restore" : "Maximize"}
-                  aria-label={maximized ? "Restore call window" : "Maximize call window"}
+                  aria-label={
+                    maximized
+                      ? "Restore call window"
+                      : "Maximize call window"
+                  }
                   onClick={handleMaximize}
                 >
                   {maximized ? "❐" : "□"}
@@ -434,7 +476,7 @@ const CallPanel = ({ call }) => {
             className="call-close-button"
             onClick={isCompleted ? handleClose : handleEndCall}
           >
-            {isCompleted ? "×" : "×"}
+            ×
           </button>
         </div>
       </div>
@@ -545,11 +587,15 @@ const CallPanel = ({ call }) => {
                 )}
 
                 {isOutgoingCalling && (
-                  <div className="call-waiting-overlay">Calling...</div>
+                  <div className="call-waiting-overlay">
+                    Calling...
+                  </div>
                 )}
 
                 {isConnecting && (
-                  <div className="call-waiting-overlay">Connecting...</div>
+                  <div className="call-waiting-overlay">
+                    Connecting...
+                  </div>
                 )}
               </div>
 
@@ -588,7 +634,11 @@ const CallPanel = ({ call }) => {
 
                     <button
                       type="button"
-                      onClick={isScreenSharing ? stopScreenShare : startScreenShare}
+                      onClick={
+                        isScreenSharing
+                          ? stopScreenShare
+                          : startScreenShare
+                      }
                       disabled={!localStream}
                       title="Share screen"
                     >
@@ -596,6 +646,20 @@ const CallPanel = ({ call }) => {
                     </button>
                   </>
                 )}
+
+                {/* Group participants */}
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setShowGroupInvite((previous) => !previous)
+                  }
+                  className={showGroupInvite ? "call-control-active" : ""}
+                  title="Add call participants"
+                  disabled={!isConnected}
+                >
+                  {showGroupInvite ? "Close Participants" : "Add Participants"}
+                </button>
 
                 <button
                   type="button"
@@ -605,6 +669,21 @@ const CallPanel = ({ call }) => {
                   End Call
                 </button>
               </div>
+
+              {/* Group participant search */}
+
+              {showGroupInvite && isConnected && (
+                <div className="call-group-invite-container">
+                  <GroupCallInvite
+                    invitedUserIds={invitedUserIds}
+                    onInvite={handleInviteUser}
+                  />
+
+                  <p className="group-invite-note">
+                    Selected participants: {invitedUserIds.length}
+                  </p>
+                </div>
+              )}
 
               {error && (
                 <p className="call-error" role="alert">{error}</p>
