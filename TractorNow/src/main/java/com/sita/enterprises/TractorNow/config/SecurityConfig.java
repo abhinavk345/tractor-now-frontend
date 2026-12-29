@@ -1,3 +1,4 @@
+
 package com.sita.enterprises.TractorNow.config;
 
 import com.sita.enterprises.TractorNow.security.JwtAuthenticationFilter;
@@ -35,13 +36,20 @@ public class SecurityConfig {
             throws Exception {
 
         http
+
+                // -----------------------------------------
                 // CORS
+                // -----------------------------------------
                 .cors(Customizer.withDefaults())
 
+                // -----------------------------------------
                 // JWT REST APIs do not use CSRF tokens
+                // -----------------------------------------
                 .csrf(AbstractHttpConfigurer::disable)
 
-                // Authorization rules
+                // -----------------------------------------
+                // AUTHORIZATION RULES
+                // -----------------------------------------
                 .authorizeHttpRequests(auth -> auth
 
                         // -----------------------------------------
@@ -68,12 +76,23 @@ public class SecurityConfig {
                         ).permitAll()
 
                         // -----------------------------------------
-                        // PUBLIC AI ENDPOINTS
+                        // PUBLIC AI HEALTH ENDPOINT
                         // -----------------------------------------
                         .requestMatchers(
                                 "/api/ai/health"
                         ).permitAll()
-                        .requestMatchers("/ws", "/ws/**").permitAll()
+
+                        // -----------------------------------------
+                        // WEBSOCKET
+                        // -----------------------------------------
+                        .requestMatchers(
+                                "/ws",
+                                "/ws/**"
+                        ).permitAll()
+
+                        // -----------------------------------------
+                        // CHAT
+                        // -----------------------------------------
                         .requestMatchers(
                                 "/api/chat/**"
                         ).authenticated()
@@ -104,7 +123,9 @@ public class SecurityConfig {
                                 "/api/files/**"
                         ).authenticated()
 
-                        // Other media operations
+                        // -----------------------------------------
+                        // OTHER MEDIA OPERATIONS
+                        // -----------------------------------------
                         .requestMatchers(
                                 "/api/files/**"
                         ).authenticated()
@@ -121,19 +142,27 @@ public class SecurityConfig {
                         ).permitAll()
 
                         // -----------------------------------------
-                        // PUBLIC EQUIPMENT CATEGORIES
+                        // PUBLIC EQUIPMENT CATEGORY READ
                         // -----------------------------------------
+                        .requestMatchers(
+                                HttpMethod.GET,
+                                "/api/equipment-category-images",
+                                "/api/equipment-category-images/"
+                        ).permitAll()
 
-                                // Only equipment owners and admins can create categories.
-                                .requestMatchers(
-                                        HttpMethod.POST,
-                                        "/api/equipment-category-images",
-                                        "/api/equipment-category-images/"
-                                ).hasAnyAuthority(
-                                        "ROLE_EQUIPMENT_OWNER",
-                                        "ROLE_OWNER",
-                                        "ROLE_ADMIN"
-                                )
+                        // -----------------------------------------
+                        // EQUIPMENT CATEGORY CREATE
+                        // Equipment owners and admins only
+                        // -----------------------------------------
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/equipment-category-images",
+                                "/api/equipment-category-images/"
+                        ).hasAnyAuthority(
+                                "ROLE_EQUIPMENT_OWNER",
+                                "ROLE_OWNER",
+                                "ROLE_ADMIN"
+                        )
 
                         // -----------------------------------------
                         // ADD EQUIPMENT - SINGLE AND BULK
@@ -210,27 +239,29 @@ public class SecurityConfig {
                                 "/api/ai/chat/stream"
                         ).authenticated()
 
-                                // -----------------------------------------
-// PAYMENT ENDPOINTS
-// Authenticated users can create payments.
-// Only admins can verify payments.
-// -----------------------------------------
-                                .requestMatchers(
-                                        HttpMethod.POST,
-                                        "/api/payments/booking/**"
-                                ).hasAnyAuthority(
-                                        "ROLE_FARMER",
-                                        "ROLE_ADMIN"
-                                )
+                        // -----------------------------------------
+                        // PAYMENT ENDPOINTS
+                        // -----------------------------------------
 
-                                .requestMatchers(
-                                        HttpMethod.POST,
-                                        "/api/payments/*/verify"
-                                ).hasAuthority("ROLE_ADMIN")
+                        // Farmers and admins can create payments.
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/payments/booking/**"
+                        ).hasAnyAuthority(
+                                "ROLE_FARMER",
+                                "ROLE_ADMIN"
+                        )
 
-                                .requestMatchers(
-                                        "/api/payments/**"
-                                ).authenticated()
+                        // Only admins can verify payments.
+                        .requestMatchers(
+                                HttpMethod.POST,
+                                "/api/payments/*/verify"
+                        ).hasAuthority("ROLE_ADMIN")
+
+                        // Other payment operations require authentication.
+                        .requestMatchers(
+                                "/api/payments/**"
+                        ).authenticated()
 
                         // -----------------------------------------
                         // EVERYTHING ELSE
@@ -238,13 +269,19 @@ public class SecurityConfig {
                         .anyRequest().authenticated()
                 )
 
-                // Disable HTTP Basic
+                // -----------------------------------------
+                // DISABLE HTTP BASIC
+                // -----------------------------------------
                 .httpBasic(AbstractHttpConfigurer::disable)
 
-                // Disable form login
+                // -----------------------------------------
+                // DISABLE FORM LOGIN
+                // -----------------------------------------
                 .formLogin(AbstractHttpConfigurer::disable)
 
-                // JWT filter
+                // -----------------------------------------
+                // JWT FILTER
+                // -----------------------------------------
                 .addFilterBefore(
                         jwtAuthenticationFilter,
                         UsernamePasswordAuthenticationFilter.class
@@ -253,19 +290,22 @@ public class SecurityConfig {
         return http.build();
     }
 
-    // -----------------------------------------
+    // =========================================
     // CORS CONFIGURATION
-    // -----------------------------------------
+    // =========================================
+
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
 
         CorsConfiguration configuration = new CorsConfiguration();
 
         configuration.setAllowedOrigins(
-                List.of("http://localhost:5173",
+                List.of(
+                        "http://localhost:5173",
                         "http://192.168.1.6:5173",
                         "https://stopwatch-nibble-scenic.ngrok-free.dev",
-                        "https://kdg8kt23-5173.inc1.devtunnels.ms")
+                        "https://kdg8kt23-5173.inc1.devtunnels.ms"
+                )
         );
 
         configuration.setAllowedMethods(
@@ -298,9 +338,10 @@ public class SecurityConfig {
         return source;
     }
 
-    // -----------------------------------------
+    // =========================================
     // PASSWORD ENCODER
-    // -----------------------------------------
+    // =========================================
+
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();

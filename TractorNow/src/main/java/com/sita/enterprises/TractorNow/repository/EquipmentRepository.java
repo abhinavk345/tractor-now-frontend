@@ -36,4 +36,13 @@ public interface EquipmentRepository
         GROUP BY e.category.id
     """)
     List<Object[]> countActiveEquipmentByCategory();
+    long countByCategory_Id(Long categoryId);
+
+    @Query("""
+    SELECT e.category.id, COUNT(e.id)
+    FROM Equipment e
+    WHERE e.category IS NOT NULL
+    GROUP BY e.category.id
+""")
+    List<Object[]> countAllEquipmentByCategory();
 }

@@ -1,3 +1,4 @@
+
 import React, { useState, useEffect, useRef } from "react";
 import axios from "axios";
 import { useNavigate } from "react-router-dom";
@@ -9,14 +10,147 @@ const API_BASE_URL =
 
 const API_ORIGIN = API_BASE_URL.replace(/\/api\/?$/, "");
 
-const getCategoryImageUrl = (imageUrl) => {
-  if (!imageUrl) return "";
-  if (/^https?:\/\//i.test(imageUrl)) return imageUrl;
+// =========================================
+// IMAGE URL HELPERS
+// =========================================
 
+const resolveImageUrl = (value) => {
+  if (!value) return "";
+
+  if (typeof value === "object") {
+    value =
+      value.imageUrl ||
+      value.image_url ||
+      value.url ||
+      value.path ||
+      value.fileUrl ||
+      value.file_url ||
+      value.downloadUrl ||
+      value.download_url ||
+      value.imagePath ||
+      value.image_path ||
+      "";
+  }
+
+  if (typeof value !== "string") return "";
+
+  const imageUrl = value.trim();
+
+  if (!imageUrl) return "";
+
+  // Already a complete URL or browser-supported data URL.
+  if (/^(https?:\/\/|data:|blob:)/i.test(imageUrl)) {
+    return imageUrl;
+  }
+
+  // Relative URL from the backend.
   return `${API_ORIGIN}${imageUrl.startsWith("/") ? "" : "/"}${imageUrl}`;
 };
 
-// Normalize category names for translation keys and comparisons.
+const getCategoryImageUrl = (imageUrl) => resolveImageUrl(imageUrl);
+
+// Find the actual equipment image from common backend response fields.
+const getEquipmentImageUrl = (equipment) => {
+  if (!equipment) return "";
+
+  const possibleImages = [
+    equipment.imageUrl,
+    equipment.image_url,
+    equipment.equipmentImageUrl,
+    equipment.equipment_image_url,
+    equipment.image,
+    equipment.photoUrl,
+    equipment.photo_url,
+    equipment.imagePath,
+    equipment.image_path,
+    equipment.primaryImage,
+    equipment.primary_image,
+    equipment.thumbnailUrl,
+    equipment.thumbnail_url,
+    equipment.profileImage,
+    equipment.mediaUrl,
+    equipment.media_url,
+  ];
+
+  // Check individual image fields first.
+  for (const image of possibleImages) {
+    const url = resolveImageUrl(image);
+    if (url) return url;
+  }
+
+  // Check image arrays.
+  const imageArrays = [
+    equipment.images,
+    equipment.photos,
+    equipment.equipmentImages,
+    equipment.equipment_images,
+    equipment.mediaFiles,
+    equipment.media_files,
+  ];
+
+  for (const images of imageArrays) {
+    if (Array.isArray(images)) {
+      for (const image of images) {
+        const url = resolveImageUrl(image);
+        if (url) return url;
+      }
+    }
+  }
+
+  return "";
+};
+
+// =========================================
+// EQUIPMENT IMAGE COMPONENT
+// =========================================
+
+const EquipmentImage = ({ equipment, icon }) => {
+  const [imageFailed, setImageFailed] = useState(false);
+
+  const imageUrl = getEquipmentImageUrl(equipment);
+
+  useEffect(() => {
+    setImageFailed(false);
+  }, [imageUrl]);
+
+  return (
+    <>
+      {!imageUrl || imageFailed ? (
+        <span className="equipment-main-icon">{icon || "🚜"}</span>
+      ) : (
+        <img
+          className="equipment-photo"
+          src={imageUrl}
+          alt={equipment.name || "Equipment"}
+          loading="lazy"
+          onError={() => {
+            console.error(
+              "Equipment image could not be loaded:",
+              imageUrl,
+              "Equipment ID:",
+              equipment.id,
+            );
+            setImageFailed(true);
+          }}
+          style={{
+            position: "absolute",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
+            borderRadius: "inherit",
+            zIndex: 0,
+          }}
+        />
+      )}
+    </>
+  );
+};
+
+// =========================================
+// CATEGORY HELPERS
+// =========================================
+
 const normalizeCategoryKey = (value) => {
   return String(value || "other")
     .trim()
@@ -24,7 +158,6 @@ const normalizeCategoryKey = (value) => {
     .replace(/[\s-]+/g, "_");
 };
 
-// Get the appropriate icon using the dynamic category name first.
 const getEquipmentIcon = (categoryName, legacyType) => {
   const category = normalizeCategoryKey(categoryName);
   const legacy = normalizeCategoryKey(legacyType);
@@ -48,7 +181,6 @@ const getEquipmentIcon = (categoryName, legacyType) => {
   if (icons[category]) return icons[category];
   if (icons[legacy]) return icons[legacy];
 
-  // Match custom categories by their names.
   if (category.includes("thresher")) return "🌾";
   if (category.includes("harvester")) return "🌾";
   if (category.includes("spray")) return "💦";
@@ -60,7 +192,6 @@ const getEquipmentIcon = (categoryName, legacyType) => {
   return "🚜";
 };
 
-// Extract equipment category name from different possible API response formats.
 const getEquipmentCategoryName = (item, categories = []) => {
   const directCategory =
     item.category?.name ||
@@ -75,8 +206,6 @@ const getEquipmentCategoryName = (item, categories = []) => {
     return String(directCategory).trim();
   }
 
-  // If the equipment response contains only categoryId,
-  // resolve its name from the categories API.
   const categoryId =
     item.categoryId ??
     item.equipmentCategoryId ??
@@ -93,10 +222,12 @@ const getEquipmentCategoryName = (item, categories = []) => {
     }
   }
 
-  // Legacy fallback. This should only be used if the category
-  // name is not provided by the backend or categories API.
   return item.type || "OTHER";
 };
+
+// =========================================
+// MAIN COMPONENT
+// =========================================
 
 const FarmerHome = () => {
   const { t } = useLanguage();
@@ -110,9 +241,7 @@ const FarmerHome = () => {
     }
   };
 
-  const savedLocation = getSavedLocation();
-
-  const [location, setLocation] = useState(savedLocation);
+  const [location, setLocation] = useState(getSavedLocation);
   const [locationLoading, setLocationLoading] = useState(false);
 
   const [searchText, setSearchText] = useState("");
@@ -237,7 +366,6 @@ const FarmerHome = () => {
               : [];
 
         const formattedEquipment = equipmentList.map((item) => {
-          // Backend categoryName is the primary source.
           const categoryName =
             typeof item.categoryName === "string" && item.categoryName.trim()
               ? item.categoryName.trim()
@@ -245,44 +373,25 @@ const FarmerHome = () => {
                 ? item.category.trim()
                 : item.category?.name?.trim() || item.type || "Uncategorized";
 
-          const categoryKey = categoryName
-            .trim()
-            .toLowerCase()
-            .replace(/\s+/g, "_")
-            .replace(/-/g, "_");
+          const categoryKey = normalizeCategoryKey(categoryName);
 
           const legacyType = String(
             item.type || categoryName || "OTHER",
           ).toUpperCase();
 
-          const icons = {
-            TRACTOR: "🚜",
-            ROTAVATOR: "🌾",
-            TROLLEY: "🚚",
-            SPRAYER: "💦",
-            CULTIVATOR: "⚙️",
-            HARVESTER: "🌾",
-            THRESHER: "🌾",
-            PLOUGH: "🚜",
-            SEEDER: "🌱",
-            OTHER: "🚜",
-          };
-
           return {
             ...item,
 
-            // Preserve both fields independently.
             type: legacyType,
             categoryId: item.categoryId ?? item.category?.id ?? null,
             categoryName,
 
             translationKey: `equipment.${categoryKey}`,
-            icon: icons[legacyType] || "🚜",
+            icon: getEquipmentIcon(categoryName, legacyType),
 
             price: item.pricePerHour ?? 0,
             reviews: item.reviewCount ?? 0,
             owner: item.ownerName || "Equipment Owner",
-            imageUrl: item.imageUrl || "",
             available: item.available ?? false,
             operatorAvailable: item.operatorAvailable ?? false,
           };
@@ -292,9 +401,8 @@ const FarmerHome = () => {
           formattedEquipment.map((item) => ({
             id: item.id,
             name: item.name,
-            type: item.type,
-            categoryId: item.categoryId,
-            categoryName: item.categoryName,
+            category: item.categoryName,
+            imageUrl: getEquipmentImageUrl(item),
           })),
         );
 
@@ -324,12 +432,11 @@ const FarmerHome = () => {
     return () => {
       isMounted = false;
     };
-  }, [location?.latitude, location?.longitude, equipmentCategories]);
+  }, [location?.latitude, location?.longitude]);
 
   // =========================================
   // RESOLVE CATEGORY NAME AFTER CATEGORY LOAD
   // =========================================
-  // Handles APIs that return categoryId but do not include category.name.
 
   useEffect(() => {
     if (!equipmentCategories.length) return;
@@ -741,14 +848,21 @@ const FarmerHome = () => {
             ) : (
               nearbyEquipment.map((equipment) => (
                 <article key={equipment.id} className="equipment-card">
-                  {/* IMAGE */}
+                  {/* ACTUAL EQUIPMENT IMAGE */}
 
-                  <div className="equipment-image">
-                    <span className="equipment-main-icon">
-                      {equipment.icon}
-                    </span>
+                  <div
+                    className="equipment-image"
+                    style={{ position: "relative", overflow: "hidden" }}
+                  >
+                    <EquipmentImage
+                      equipment={equipment}
+                      icon={equipment.icon}
+                    />
 
-                    <div className="availability-badge">
+                    <div
+                      className="availability-badge"
+                      style={{ zIndex: 2 }}
+                    >
                       <span
                         className={
                           equipment.available
@@ -763,7 +877,10 @@ const FarmerHome = () => {
                     </div>
 
                     {equipment.distance != null && (
-                      <div className="distance-badge">
+                      <div
+                        className="distance-badge"
+                        style={{ zIndex: 2 }}
+                      >
                         📍 {equipment.distance} {t("location.kilometer")}
                       </div>
                     )}
@@ -863,7 +980,7 @@ const FarmerHome = () => {
 
               <button
                 type="button"
-                className="primary-button"
+                className="primary-button current-location-button"
                 onClick={() => navigate("/location")}
               >
                 {t("location.currentLocation")}

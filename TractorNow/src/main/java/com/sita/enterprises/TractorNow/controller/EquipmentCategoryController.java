@@ -5,9 +5,11 @@ import com.sita.enterprises.TractorNow.repository.EquipmentCategoryRepository;
 import com.sita.enterprises.TractorNow.repository.EquipmentRepository;
 import com.sita.enterprises.TractorNow.service.EquipmentCategoryService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -29,7 +31,7 @@ public class EquipmentCategoryController {
         Map<Long, Long> counts = new HashMap<>();
 
         for (Object[] row :
-                equipmentRepository.countActiveEquipmentByCategory()) {
+                equipmentRepository.countAllEquipmentByCategory()) {
 
             counts.put(
                     ((Number) row[0]).longValue(),
@@ -84,6 +86,62 @@ public class EquipmentCategoryController {
                     .body(Map.of(
                             "success", false,
                             "message", ex.getMessage()
+                    ));
+        }
+    }
+
+    @DeleteMapping("/{categoryId}")
+    @Transactional
+    public ResponseEntity<Map<String, Object>> deleteCategory(
+            @PathVariable Long categoryId
+    ) {
+        Optional<EquipmentCategory> optionalCategory =
+                categoryRepository.findById(categoryId);
+
+        if (optionalCategory.isEmpty()) {
+            return ResponseEntity
+                    .status(HttpStatus.NOT_FOUND)
+                    .body(Map.of(
+                            "success", false,
+                            "message", "Equipment category not found."
+                    ));
+        }
+
+        EquipmentCategory category = optionalCategory.get();
+
+        long equipmentCount =
+                equipmentRepository.countByCategory_Id(categoryId);
+
+        if (equipmentCount > 0) {
+            return ResponseEntity
+                    .status(HttpStatus.CONFLICT)
+                    .body(Map.of(
+                            "success", false,
+                            "message",
+                            "Cannot delete '" + category.getName()
+                                    + "'. It is currently assigned to "
+                                    + equipmentCount + " equipment item(s)."
+                    ));
+        }
+
+        try {
+            categoryRepository.delete(category);
+            categoryRepository.flush();
+
+            return ResponseEntity.ok(Map.of(
+                    "success", true,
+                    "message",
+                    "Category '" + category.getName()
+                            + "' deleted successfully."
+            ));
+
+        } catch (DataIntegrityViolationException ex) {
+            return ResponseEntity
+                    .status(HttpStatus.CONFLICT)
+                    .body(Map.of(
+                            "success", false,
+                            "message",
+                            "This category is being used and cannot be deleted."
                     ));
         }
     }

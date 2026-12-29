@@ -409,7 +409,24 @@ const Location = () => {
         <div className="map-equipment-list">
           {filteredEquipment.map((item) => (
             <article className="map-equipment-card" key={item.id}>
-              <div className="map-equipment-icon">🚜</div>
+              <div className="map-equipment-icon">
+                {item.imageUrl ? (
+                  <img
+                    src={
+                      item.imageUrl.startsWith("http")
+                        ? item.imageUrl
+                        : `${API_BASE_URL.replace(/\/api\/?$/, "")}${item.imageUrl.startsWith("/") ? "" : "/"}${item.imageUrl}`
+                    }
+                    alt={item.name || "Equipment"}
+                    className="nearby-equipment-logo"
+                    onError={(e) => {
+                      e.currentTarget.style.display = "none";
+                    }}
+                  />
+                ) : (
+                  <span>🚜</span>
+                )}
+              </div>
 
               <div className="map-equipment-info">
                 <h4>{item.name}</h4>
@@ -434,54 +451,6 @@ const Location = () => {
           ))}
         </div>
       </section>
-
-      {/* BOTTOM NAVIGATION */}
-      <nav className="bottom-navigation">
-        <button
-          type="button"
-          className="bottom-nav-item"
-          onClick={() => navigate("/farmer/home")}
-        >
-          <span>🏠</span>
-          <small>Home</small>
-        </button>
-
-        <button
-          type="button"
-          className="bottom-nav-item"
-          onClick={() => navigate("/equipment/search")}
-        >
-          <span>🔍</span>
-          <small>Search</small>
-        </button>
-
-        <button
-          type="button"
-          className="bottom-nav-item"
-          onClick={() => navigate("/bookings")}
-        >
-          <span>📅</span>
-          <small>Bookings</small>
-        </button>
-
-        <button
-          type="button"
-          className="bottom-nav-item"
-          onClick={() => navigate("/chat")}
-        >
-          <span>💬</span>
-          <small>Chat</small>
-        </button>
-
-        <button
-          type="button"
-          className="bottom-nav-item"
-          onClick={() => navigate("/farmer/profile")}
-        >
-          <span>👤</span>
-          <small>Profile</small>
-        </button>
-      </nav>
     </div>
   );
 };

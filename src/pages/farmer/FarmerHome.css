@@ -1,4 +1,8 @@
-/* Farmer home: location banner */
+
+/* =========================================
+   FARMER HOME: LOCATION BANNER
+========================================= */
+
 .location-banner {
   display: flex;
   align-items: center;
@@ -15,26 +19,56 @@
   overflow-wrap: anywhere;
 }
 
-/* Keep location and section actions visible without hover. */
+/* Location, Current Location and Nearby buttons */
 .location-banner .location-action-button,
+.location-banner button.primary-button,
 .section-header .nearby-view-button {
   display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
   visibility: visible !important;
-  opacity: 0.78 !important;
+  opacity: 1 !important;
   transform: none !important;
   pointer-events: auto !important;
-  transition: opacity 0.2s ease, background-color 0.2s ease,
-    box-shadow 0.2s ease !important;
+  cursor: pointer !important;
+
+  background: #e5e7eb !important;
+  background-color: #e5e7eb !important;
+  color: #374151 !important;
+  border: 1px solid #d1d5db !important;
+  box-shadow: none !important;
+
+  transition: background-color 0.2s ease, color 0.2s ease,
+    border-color 0.2s ease, box-shadow 0.2s ease !important;
 }
 
+/* Green hover for location and nearby buttons */
 .location-banner .location-action-button:hover,
+.location-banner button.primary-button:hover,
 .section-header .nearby-view-button:hover {
+  background: #16a34a !important;
+  background-color: #16a34a !important;
+  color: #ffffff !important;
+  border-color: #15803d !important;
   opacity: 1 !important;
+  box-shadow: 0 2px 8px rgba(22, 163, 74, 0.25) !important;
 }
 
-.location-banner .location-action-button:disabled {
+/* Active state */
+.location-banner .location-action-button:active,
+.location-banner button.primary-button:active,
+.section-header .nearby-view-button:active {
+  background: #15803d !important;
+  background-color: #15803d !important;
+  color: #ffffff !important;
+}
+
+/* Disabled location button */
+.location-banner .location-action-button:disabled,
+.location-banner button.primary-button:disabled {
   opacity: 0.55 !important;
   cursor: not-allowed !important;
+  box-shadow: none !important;
 }
 
 .location-spinner {
@@ -55,7 +89,11 @@
   }
 }
 
-/* Category loading states */
+
+/* =========================================
+   CATEGORY LOADING STATES
+========================================= */
+
 .category-loading {
   display: flex;
   align-items: center;
@@ -86,7 +124,11 @@
   }
 }
 
-/* Equipment cards */
+
+/* =========================================
+   EQUIPMENT CARDS
+========================================= */
+
 .equipment-card .equipment-image {
   position: relative;
   display: flex;
@@ -116,30 +158,53 @@
   z-index: 5;
 }
 
-/* View & Book: always visible; subtle fade until hover. */
+/* View & Book button */
 .equipment-card .equipment-details .equipment-book-button,
 .equipment-card .equipment-details > button.primary-button.full-width {
   display: flex !important;
   visibility: visible !important;
-  opacity: 0.78 !important;
+  opacity: 1 !important;
   transform: none !important;
   position: static !important;
   pointer-events: auto !important;
-  transition: opacity 0.2s ease, background-color 0.2s ease,
-    box-shadow 0.2s ease !important;
+  cursor: pointer !important;
+
+  background: #e5e7eb !important;
+  background-color: #e5e7eb !important;
+  color: #374151 !important;
+  border: 1px solid #d1d5db !important;
+  box-shadow: none !important;
+
+  transition: background-color 0.2s ease, color 0.2s ease,
+    border-color 0.2s ease, box-shadow 0.2s ease !important;
 }
 
+/* View & Book green hover */
 .equipment-card .equipment-details .equipment-book-button:hover,
 .equipment-card .equipment-details > button.primary-button.full-width:hover {
+  background: #16a34a !important;
+  background-color: #16a34a !important;
+  color: #ffffff !important;
+  border-color: #15803d !important;
   opacity: 1 !important;
+  box-shadow: 0 2px 8px rgba(22, 163, 74, 0.25) !important;
 }
 
+/* View & Book active */
+.equipment-card .equipment-details .equipment-book-button:active,
+.equipment-card .equipment-details > button.primary-button.full-width:active {
+  background: #15803d !important;
+  color: #ffffff !important;
+}
+
+/* Disabled booking button */
 .equipment-card .equipment-details .equipment-book-button:disabled,
 .equipment-card .equipment-details > button.primary-button.full-width:disabled {
   display: flex !important;
   visibility: visible !important;
   opacity: 0.55 !important;
   cursor: not-allowed !important;
+  box-shadow: none !important;
 }
 
 @media (max-width: 600px) {
@@ -151,14 +216,13 @@
   .equipment-card .equipment-main-icon {
     font-size: 160px;
   }
-
-  .equipment-card .equipment-details .equipment-book-button,
-  .equipment-card .equipment-details > button.primary-button.full-width {
-    opacity: 0.9 !important;
-  }
 }
 
-/* Category cards and database-backed category images */
+
+/* =========================================
+   CATEGORY CARDS AND CATEGORY IMAGES
+========================================= */
+
 .category-card {
   min-height: 210px;
   display: flex;
@@ -182,7 +246,11 @@
   }
 }
 
-/* Live equipment search */
+
+/* =========================================
+   LIVE EQUIPMENT SEARCH
+========================================= */
+
 .live-search-container {
   position: relative;
   width: 100%;
@@ -282,7 +350,11 @@
   font-size: 14px;
 }
 
-/* Header profile image */
+
+/* =========================================
+   HEADER PROFILE IMAGE
+========================================= */
+
 .header-actions {
   display: flex;
   align-items: center;
@@ -345,4 +417,32 @@
   font-size: 25px;
   line-height: 1;
   background: #e8f5e9;
+}
+/* Current Location button */
+button.current-location-button {
+  background: #e5e7eb !important;
+  background-color: #e5e7eb !important;
+  color: #374151 !important;
+  border: 1px solid #d1d5db !important;
+  opacity: 1 !important;
+  visibility: visible !important;
+  box-shadow: none !important;
+  cursor: pointer !important;
+  transition: all 0.2s ease !important;
+}
+
+/* Green hover */
+button.current-location-button:hover {
+  background: #16a34a !important;
+  background-color: #16a34a !important;
+  color: #ffffff !important;
+  border-color: #15803d !important;
+  opacity: 1 !important;
+  box-shadow: 0 2px 8px rgba(22, 163, 74, 0.25) !important;
+}
+
+/* Active */
+button.current-location-button:active {
+  background: #15803d !important;
+  color: #ffffff !important;
 }
