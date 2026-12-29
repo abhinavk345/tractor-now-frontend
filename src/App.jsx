@@ -1,7 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import Header from "./components/Header";
 import SessionTimeout from "./components/auth/SessionTimeout";
-
+import { CallProvider } from "./context/CallContext";
 import MediaTest from "./pages/test/MediaTest";
 import Login from "./auth/Login";
 import FarmerRegister from "./auth/FarmerRegister";
@@ -71,195 +71,225 @@ function NotFound() {
   );
 }
 
+
 function App() {
   return (
     <BrowserRouter>
-    <Header />
-     <SessionTimeout />
-      <Routes>
-        {/* PUBLIC ROUTES */}
+      <CallProvider>
+        <Header />
 
-        <Route path="/" element={<Navigate to="/login" replace />} />
-        <Route path="/login" element={<Login />} />
+        <SessionTimeout />
 
-        <Route
-          path="/register/farmer"
-          element={<FarmerRegister />}
-        />
+        <Routes>
+          {/* PUBLIC ROUTES */}
 
-        <Route
-          path="/register/owner"
-          element={<OwnerRegister />}
-        />
+          <Route
+            path="/"
+            element={<Navigate to="/login" replace />}
+          />
 
-        <Route
-          path="/forgot-password"
-          element={<ForgotPassword />}
-        />
+          <Route path="/login" element={<Login />} />
 
-        {/* GOOGLE AUTHENTICATION */}
+          <Route
+            path="/register/farmer"
+            element={<FarmerRegister />}
+          />
 
-        <Route
-          path="/google/complete-profile"
-          element={<GoogleCompleteProfile />}
-        />
+          <Route
+            path="/register/owner"
+            element={<OwnerRegister />}
+          />
 
-        <Route
-          path="/verify-email"
-          element={<VerifyGoogleEmail />}
-        />
+          <Route
+            path="/forgot-password"
+            element={<ForgotPassword />}
+          />
 
-        {/* FARMER ROUTES */}
+          <Route
+            path="/google/complete-profile"
+            element={<GoogleCompleteProfile />}
+          />
 
-        <Route
-          path="/farmer/home"
-          element={
-            <ProtectedRoute allowedRoles={["FARMER"]}>
-              <FarmerHome />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/verify-email"
+            element={<VerifyGoogleEmail />}
+          />
 
-        <Route
-          path="/bookings"
-          element={
-            <ProtectedRoute allowedRoles={["FARMER"]}>
-              <FarmerBookings />
-            </ProtectedRoute>
-          }
-        />
+          {/* FARMER ROUTES */}
 
-        <Route
-          path="/booking/:equipmentId"
-          element={
-            <ProtectedRoute allowedRoles={["FARMER"]}>
-              <BookingPage />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/farmer/home"
+            element={
+              <ProtectedRoute allowedRoles={["FARMER"]}>
+                <FarmerHome />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/chat"
-          element={
-            <ProtectedRoute allowedRoles={["FARMER"]}>
-              <Chat />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/bookings"
+            element={
+              <ProtectedRoute allowedRoles={["FARMER"]}>
+                <FarmerBookings />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/farmer/profile"
-          element={
-            <ProtectedRoute allowedRoles={["FARMER"]}>
-              <Profile />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/booking/:equipmentId"
+            element={
+              <ProtectedRoute allowedRoles={["FARMER"]}>
+                <BookingPage />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/profile"
-          element={<Navigate to="/farmer/profile" replace />}
-        />
+          <Route
+            path="/chat"
+            element={
+              <ProtectedRoute allowedRoles={["FARMER"]}>
+                <Chat />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/notifications"
-          element={
-            <ProtectedRoute allowedRoles={["FARMER"]}>
-              <NotificationPage />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/farmer/profile"
+            element={
+              <ProtectedRoute allowedRoles={["FARMER"]}>
+                <Profile />
+              </ProtectedRoute>
+            }
+          />
 
-        {/* OWNER ROUTES */}
+          <Route
+            path="/profile"
+            element={
+              <Navigate to="/farmer/profile" replace />
+            }
+          />
 
-        <Route
-          path="/owner/dashboard"
-          element={
-            <ProtectedRoute allowedRoles={["EQUIPMENT_OWNER"]}>
-              <OwnerDashboard />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/notifications"
+            element={
+              <ProtectedRoute allowedRoles={["FARMER"]}>
+                <NotificationPage />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/owner/chat"
-          element={
-            <ProtectedRoute allowedRoles={["EQUIPMENT_OWNER"]}>
-              <OwnerChat />
-            </ProtectedRoute>
-          }
-        />
+          {/* OWNER ROUTES */}
 
-        <Route
-          path="/owner/equipment"
-          element={
-            <ProtectedRoute allowedRoles={["EQUIPMENT_OWNER"]}>
-              <OwnerEquipment />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/owner/dashboard"
+            element={
+              <ProtectedRoute
+                allowedRoles={["EQUIPMENT_OWNER"]}
+              >
+                <OwnerDashboard />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/owner/equipment/add"
-          element={
-            <ProtectedRoute allowedRoles={["EQUIPMENT_OWNER"]}>
-              <AddEquipment />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/owner/chat"
+            element={
+              <ProtectedRoute
+                allowedRoles={["EQUIPMENT_OWNER"]}
+              >
+                <OwnerChat />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/owner/equipment/edit/:id"
-          element={
-            <ProtectedRoute allowedRoles={["EQUIPMENT_OWNER"]}>
-              <EditEquipment />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/owner/equipment"
+            element={
+              <ProtectedRoute
+                allowedRoles={["EQUIPMENT_OWNER"]}
+              >
+                <OwnerEquipment />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/owner/bookings"
-          element={
-            <ProtectedRoute allowedRoles={["EQUIPMENT_OWNER"]}>
-              <OwnerBookings />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/owner/equipment/add"
+            element={
+              <ProtectedRoute
+                allowedRoles={["EQUIPMENT_OWNER"]}
+              >
+                <AddEquipment />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/owner/earnings"
-          element={
-            <ProtectedRoute allowedRoles={["EQUIPMENT_OWNER"]}>
-              <OwnerEarnings />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/owner/equipment/edit/:id"
+            element={
+              <ProtectedRoute
+                allowedRoles={["EQUIPMENT_OWNER"]}
+              >
+                <EditEquipment />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/owner/profile"
-          element={
-            <ProtectedRoute allowedRoles={["EQUIPMENT_OWNER"]}>
-              <OwnerProfile />
-            </ProtectedRoute>
-          }
-        />
+          <Route
+            path="/owner/bookings"
+            element={
+              <ProtectedRoute
+                allowedRoles={["EQUIPMENT_OWNER"]}
+              >
+                <OwnerBookings />
+              </ProtectedRoute>
+            }
+          />
 
-        {/* OTHER ROUTES */}
+          <Route
+            path="/owner/earnings"
+            element={
+              <ProtectedRoute
+                allowedRoles={["EQUIPMENT_OWNER"]}
+              >
+                <OwnerEarnings />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route path="/location" element={<Location />} />
-        <Route path="/equipment/:id" element={<EquipmentDetails />} />
+          <Route
+            path="/owner/profile"
+            element={
+              <ProtectedRoute
+                allowedRoles={["EQUIPMENT_OWNER"]}
+              >
+                <OwnerProfile />
+              </ProtectedRoute>
+            }
+          />
 
-        <Route
-          path="/test/media"
-          element={<MediaTest />}
-        />
+          {/* OTHER ROUTES */}
 
-        {/* KEEP THIS ROUTE LAST */}
+          <Route
+            path="/location"
+            element={<Location />}
+          />
 
-        <Route path="*" element={<NotFound />} />
-      </Routes>
+          <Route
+            path="/equipment/:id"
+            element={<EquipmentDetails />}
+          />
 
-      <AiSupport />
+          <Route
+            path="/test/media"
+            element={<MediaTest />}
+          />
+
+          <Route path="*" element={<NotFound />} />
+        </Routes>
+
+        <AiSupport />
+      </CallProvider>
     </BrowserRouter>
   );
 }

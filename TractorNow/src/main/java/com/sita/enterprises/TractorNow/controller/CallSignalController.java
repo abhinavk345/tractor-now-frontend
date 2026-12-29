@@ -126,6 +126,13 @@ public class CallSignalController {
         /*
          * Deliver the event only to the other participant.
          */
+        System.out.println(
+                "[CALL SIGNAL] type=" + type
+                        + " | sender=" + senderId
+                        + " | receiver=" + receiverId
+                        + " | callId=" + request.getCallId()
+                        + " | conversationId=" + request.getConversationId()
+        );
         messagingTemplate.convertAndSendToUser(
                 receiverId.toString(),
                 "/queue/calls",
