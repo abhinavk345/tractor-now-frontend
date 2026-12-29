@@ -81,10 +81,109 @@ const EquipmentDetails = () => {
   const [error, setError] = useState("");
   const [chatLoading, setChatLoading] = useState(false);
   const [imageError, setImageError] = useState(false);
+  const [weather, setWeather] = useState(null);
+  const [weatherLoading, setWeatherLoading] = useState(false);
+  const [weatherError, setWeatherError] = useState("");
+
+  // Fetch current weather near the equipment.
+  useEffect(() => {
+    if (
+      equipment?.latitude == null ||
+      equipment?.longitude == null ||
+      equipment.latitude === "" ||
+      equipment.longitude === ""
+    ) {
+      setWeather(null);
+      setWeatherError("Equipment location coordinates unavailable.");
+      return;
+    }
+
+    const latitude = Number(equipment.latitude);
+    const longitude = Number(equipment.longitude);
+
+    if (
+      !Number.isFinite(latitude) ||
+      !Number.isFinite(longitude) ||
+      latitude < -90 ||
+      latitude > 90 ||
+      longitude < -180 ||
+      longitude > 180
+    ) {
+      setWeather(null);
+      setWeatherError("Invalid equipment coordinates.");
+      return;
+    }
+
+    const controller = new AbortController();
+
+    const fetchWeather = async () => {
+      try {
+        setWeatherLoading(true);
+        setWeatherError("");
+
+        const params = new URLSearchParams({
+          latitude: String(latitude),
+          longitude: String(longitude),
+          current:
+            "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m",
+          timezone: "auto",
+          forecast_days: "1",
+        });
+
+        const response = await fetch(
+          `https://api.open-meteo.com/v1/forecast?${params}`,
+          { signal: controller.signal },
+        );
+
+        if (!response.ok) {
+          throw new Error("Weather service is unavailable.");
+        }
+
+        const data = await response.json();
+
+        if (!data.current) {
+          throw new Error("Weather information is unavailable.");
+        }
+
+        setWeather(data.current);
+      } catch (err) {
+        if (err.name !== "AbortError") {
+          console.error("Weather fetching error:", err);
+          setWeather(null);
+          setWeatherError("Unable to load local weather.");
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setWeatherLoading(false);
+        }
+      }
+    };
+
+    fetchWeather();
+
+    return () => controller.abort();
+  }, [equipment?.latitude, equipment?.longitude]);
+
+  const getWeatherCondition = (code) => {
+    if (code === 0) return { icon: "☀️", label: "Clear sky" };
+    if ([1, 2].includes(code)) return { icon: "🌤️", label: "Partly cloudy" };
+    if (code === 3) return { icon: "☁️", label: "Overcast" };
+    if ([45, 48].includes(code)) return { icon: "🌫️", label: "Foggy" };
+    if ([51, 53, 55, 56, 57].includes(code))
+      return { icon: "🌦️", label: "Drizzle" };
+    if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code))
+      return { icon: "🌧️", label: "Rain" };
+    if ([71, 73, 75, 77, 85, 86].includes(code))
+      return { icon: "❄️", label: "Snow" };
+    if ([95, 96, 99].includes(code))
+      return { icon: "⛈️", label: "Thunderstorm" };
+
+    return { icon: "🌤️", label: "Weather information" };
+  };
 
   const equipmentImageUrl = useMemo(
     () => resolveEquipmentImage(equipment),
-    [equipment]
+    [equipment],
   );
 
   // Fetch equipment from backend.
@@ -121,8 +220,7 @@ const EquipmentDetails = () => {
 
         if (isMounted) {
           setError(
-            err.response?.data?.message ||
-              "Unable to load equipment details."
+            err.response?.data?.message || "Unable to load equipment details.",
           );
         }
       } finally {
@@ -169,7 +267,7 @@ const EquipmentDetails = () => {
 
       alert(
         err.response?.data?.message ||
-          "Unable to start conversation. Please try again."
+          "Unable to start conversation. Please try again.",
       );
     } finally {
       setChatLoading(false);
@@ -231,7 +329,7 @@ const EquipmentDetails = () => {
               onError={() => {
                 console.error(
                   "Equipment image could not be loaded:",
-                  equipmentImageUrl
+                  equipmentImageUrl,
                 );
                 setImageError(true);
               }}
@@ -244,9 +342,7 @@ const EquipmentDetails = () => {
             >
               <span aria-hidden="true">🚜</span>
               <small>
-                {equipmentImageUrl
-                  ? "Image unavailable"
-                  : "No image uploaded"}
+                {equipmentImageUrl ? "Image unavailable" : "No image uploaded"}
               </small>
             </div>
           )}
@@ -263,15 +359,56 @@ const EquipmentDetails = () => {
               </p>
             </div>
 
-            <span
-              className={
-                equipment.available
-                  ? "equipment-available"
-                  : "equipment-unavailable"
-              }
-            >
-              {equipment.available ? "Available" : "Unavailable"}
-            </span>
+            <div className="equipment-status-weather">
+              <span
+                className={
+                  equipment.available
+                    ? "equipment-available"
+                    : "equipment-unavailable"
+                }
+              >
+                {equipment.available ? "Available" : "Unavailable"}
+              </span>
+
+              <div className="equipment-weather">
+                <div className="equipment-weather-heading">
+                  <span>🌦️</span>
+                  <strong>Local Weather</strong>
+                </div>
+
+                {weatherLoading ? (
+                  <p className="weather-message">Loading weather...</p>
+                ) : weather ? (
+                  <>
+                    <div className="weather-main">
+                      <span className="weather-icon">
+                        {getWeatherCondition(weather.weather_code).icon}
+                      </span>
+
+                      <strong>{Math.round(weather.temperature_2m)}°C</strong>
+                    </div>
+
+                    <p className="weather-condition">
+                      {getWeatherCondition(weather.weather_code).label}
+                    </p>
+
+                    <div className="weather-details">
+                      <span>💧 {weather.relative_humidity_2m}% humidity</span>
+
+                      <span>💨 {weather.wind_speed_10m} km/h wind</span>
+                    </div>
+
+                    <small className="weather-updated">
+                      Feels like {Math.round(weather.apparent_temperature)}°C
+                    </small>
+                  </>
+                ) : (
+                  <p className="weather-message">
+                    {weatherError || "Weather unavailable"}
+                  </p>
+                )}
+              </div>
+            </div>
           </div>
 
           <h2 className="equipment-price">
@@ -292,9 +429,7 @@ const EquipmentDetails = () => {
           <div className="equipment-description">
             <h3>Description</h3>
 
-            <p>
-              {equipment.description || "No description available."}
-            </p>
+            <p>{equipment.description || "No description available."}</p>
           </div>
 
           {/* Specifications */}

@@ -1,67 +1,390 @@
-.call-panel {
+
+/* =====================================
+   MAIN CALL WINDOW
+===================================== */
+
+.call-window {
   position: fixed;
-  inset: 0;
-  z-index: 9999;
-  pointer-events: none;
-}
-
-.incoming-call,
-.active-call {
-  pointer-events: auto;
-  position: absolute;
-  top: 50%;
-  left: 50%;
+  z-index: 100000;
+  inset: 50% auto auto 50%;
   transform: translate(-50%, -50%);
-  width: min(520px, 94vw);
-  padding: 24px;
+  width: min(850px, 94vw);
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  background: #111827;
+  color: #ffffff;
   border-radius: 16px;
-  background: #17212b;
-  color: white;
-  text-align: center;
-  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.35);
+  overflow: hidden;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.45);
 }
 
-.active-call {
-  width: min(800px, 94vw);
+/* =====================================
+   WINDOW HEADER
+===================================== */
+
+.call-window-header {
+  flex-shrink: 0;
+  min-height: 50px;
+  padding: 0 14px 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: #1f2937;
+  font-weight: 600;
 }
 
-.remote-video {
+.call-window-title {
+  font-size: 14px;
+}
+
+.call-window-controls {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.call-window-controls button {
+  width: 34px;
+  height: 32px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #ffffff;
+  font-size: 21px;
+  cursor: pointer;
+}
+
+.call-window-controls button:hover {
+  background: #374151;
+}
+
+.call-window-controls .call-close-button:hover {
+  background: #dc2626;
+}
+
+/* =====================================
+   WINDOW CONTENT
+===================================== */
+
+.call-window-content {
+  padding: 22px;
+  overflow-y: auto;
+  max-height: calc(90vh - 50px);
+}
+
+/* =====================================
+   INCOMING CALL
+===================================== */
+
+.incoming-call {
   width: 100%;
-  max-height: 420px;
-  background: #000;
+  max-width: 420px;
+  margin: 25px auto;
+  padding: 35px 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  border-radius: 20px;
+  background: #ffffff;
+  color: #1f2937;
+  text-align: center;
+  box-shadow: 0 15px 45px rgba(0, 0, 0, 0.25);
+  animation: callPopup 0.25s ease-out;
+}
+
+.incoming-call-icon {
+  width: 76px;
+  height: 76px;
+  margin-bottom: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: #eaf2ff;
+  font-size: 34px;
+}
+
+.incoming-call h2 {
+  margin: 0 0 10px;
+  color: #111827;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.incoming-call p {
+  margin: 0 0 28px;
+  color: #6b7280;
+  font-size: 15px;
+}
+
+/* =====================================
+   ACCEPT / REJECT BUTTONS
+===================================== */
+
+.incoming-call-actions {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.incoming-call-actions button {
+  flex: 1;
+  min-width: 0;
+  min-height: 50px;
+  padding: 12px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: none !important;
+  border-radius: 12px;
+  color: #ffffff !important;
+  font-size: 15px;
+  font-weight: 700;
+  cursor: pointer;
+  opacity: 1 !important;
+  visibility: visible !important;
+  transition: transform 0.2s, filter 0.2s;
+}
+
+.incoming-call-actions button:hover {
+  transform: translateY(-2px);
+  filter: brightness(0.92);
+}
+
+.call-accept-btn {
+  background: #16a34a !important;
+  color: #ffffff !important;
+}
+
+.call-reject-btn {
+  background: #dc2626 !important;
+  color: #ffffff !important;
+}
+
+.incoming-call-actions button span {
+  font-size: 17px;
+}
+
+/* =====================================
+   ACTIVE CALL
+===================================== */
+
+.call-window .active-call {
+  position: relative;
+  width: 100%;
+  text-align: center;
+}
+
+.active-call h3 {
+  margin: 0 0 18px;
+  font-size: 20px;
+  color: #ffffff;
+}
+
+.call-video-container {
+  position: relative;
+  width: 100%;
+}
+
+.call-window .remote-video {
+  display: block;
+  width: 100%;
+  height: min(60vh, 480px);
+  background: #000000;
   border-radius: 12px;
   object-fit: contain;
 }
 
-.local-video {
+.call-window .local-video {
   position: absolute;
-  right: 35px;
-  top: 75px;
-  width: 140px;
-  max-height: 110px;
-  background: #000;
-  border: 2px solid white;
-  border-radius: 10px;
+  z-index: 2;
+  width: 150px;
+  height: 110px;
+  right: 15px;
+  top: 15px;
   object-fit: cover;
+  background: #000000;
+  border: 2px solid #ffffff;
+  border-radius: 10px;
 }
 
-.call-actions {
+/* =====================================
+   ACTIVE CALL CONTROLS
+===================================== */
+
+.call-window .call-actions {
   display: flex;
+  align-items: center;
   justify-content: center;
   flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 20px;
+  gap: 10px;
+  padding: 20px 0 5px;
 }
 
-.call-actions button,
-.incoming-call button {
-  padding: 10px 18px;
-  border: 0;
-  border-radius: 8px;
+.call-window .call-actions button,
+.minimized-call-content button {
+  min-height: 40px;
+  padding: 10px 16px;
+  border: none;
+  border-radius: 9px;
+  background: #374151;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
+  transition: background 0.2s;
 }
+
+.call-window .call-actions button:hover {
+  background: #4b5563;
+}
+
+.call-window .call-actions button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.call-window .call-actions .end-call-button,
+.minimized-call-content .end-call-button {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.call-window .call-actions .end-call-button:hover,
+.minimized-call-content .end-call-button:hover {
+  background: #b91c1c;
+}
+
+.call-control-active {
+  background: #b45309 !important;
+}
+
+/* =====================================
+   ERROR
+===================================== */
 
 .call-error {
-  color: #ff7777;
   margin-top: 12px;
+  color: #fca5a5;
+  font-size: 14px;
+}
+
+/* =====================================
+   MINIMIZED WINDOW
+===================================== */
+
+.call-window-minimized {
+  inset: auto 20px 20px auto;
+  transform: none;
+  width: min(380px, calc(100vw - 30px));
+  max-height: none;
+  border-radius: 12px;
+}
+
+.call-window-minimized .call-window-header {
+  min-height: 42px;
+}
+
+.minimized-call-content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 12px;
+  font-size: 13px;
+}
+
+.minimized-call-content > span {
+  flex: 1 1 100%;
+  font-weight: 600;
+}
+
+.minimized-call-content .call-accept-btn {
+  background: #16a34a;
+}
+
+.minimized-call-content .call-reject-btn {
+  background: #dc2626;
+}
+
+/* =====================================
+   ANIMATION
+===================================== */
+
+@keyframes callPopup {
+  from {
+    opacity: 0;
+    transform: translateY(15px) scale(0.96);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* =====================================
+   RESPONSIVE
+===================================== */
+
+@media (max-width: 600px) {
+  .call-window {
+    width: 96vw;
+    max-height: 92vh;
+  }
+
+  .call-window-content {
+    padding: 14px;
+  }
+
+  .call-window-minimized {
+    width: calc(100vw - 30px);
+    right: 15px;
+    bottom: 15px;
+  }
+
+  .incoming-call {
+    margin: 10px auto;
+    padding: 28px 18px;
+  }
+
+  .incoming-call h2 {
+    font-size: 21px;
+  }
+
+  .incoming-call-actions {
+    gap: 10px;
+  }
+
+  .incoming-call-actions button {
+    min-height: 48px;
+    font-size: 14px;
+  }
+
+  .call-window .local-video {
+    width: 95px;
+    height: 75px;
+    right: 8px;
+    top: 8px;
+  }
+
+  .call-window .remote-video {
+    height: 48vh;
+  }
+
+  .call-window .call-actions {
+    gap: 8px;
+  }
+
+  .call-window .call-actions button {
+    padding: 9px 11px;
+    font-size: 12px;
+  }
 }

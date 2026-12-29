@@ -29,7 +29,8 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
         registry.addEndpoint("/ws")
                 .setAllowedOriginPatterns(
                         "http://localhost:5173",
-                        "https://*.ngrok-free.dev"
+                        "https://*.ngrok-free.dev",
+                        "https://*.devtunnels.ms"
                 );
     }
 

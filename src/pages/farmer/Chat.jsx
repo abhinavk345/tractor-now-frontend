@@ -1,9 +1,7 @@
-
 import React, { useState, useEffect, useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
+import { useCall } from "../../context/CallContext";
 
-import useWebRTCCall from "../../hooks/useWebRTCCall";
-import CallPanel from "../../components/chat/CallPanel.jsx";
 import EmojiPicker from "emoji-picker-react";
 import ParticipantProfileModal from "../../components/chat/ParticipantProfileModal";
 import ConversationContextMenu from "../../components/chat/ConversationContextMenu";
@@ -168,6 +166,9 @@ const Chat = () => {
   const [message, setMessage] = useState("");
   const [lastMessages, setLastMessages] = useState({});
 
+  const [selectedMessages, setSelectedMessages] = useState([]);
+  const [isSelectionMode, setIsSelectionMode] = useState(false);
+
   const [loading, setLoading] = useState(true);
   const [messagesLoading, setMessagesLoading] = useState(false);
   const [sending, setSending] = useState(false);
@@ -232,10 +233,7 @@ const Chat = () => {
   // =========================================
   // WEBRTC
   // =========================================
-
-  const call = useWebRTCCall({
-    conversationId: selectedConversation?.id,
-  });
+  const call = useCall();
 
   // =========================================
   // PARTICIPANT DETAILS
@@ -252,18 +250,13 @@ const Chat = () => {
       );
     }
 
-    return (
-      conversation.farmerName ||
-      conversation.farmer?.fullName ||
-      "Farmer"
-    );
+    return conversation.farmerName || conversation.farmer?.fullName || "Farmer";
   };
 
   const getParticipantImage = (conversation) => {
     if (!conversation) return "";
 
-    const isFarmer =
-      Number(conversation.farmerId) === Number(userId);
+    const isFarmer = Number(conversation.farmerId) === Number(userId);
 
     if (isFarmer) {
       return (
@@ -323,7 +316,7 @@ const Chat = () => {
       setProfileError(
         err.response?.data?.message ||
           err.message ||
-          "Unable to load owner profile."
+          "Unable to load owner profile.",
       );
     } finally {
       if (requestId === profileRequestRef.current) {
@@ -368,17 +361,15 @@ const Chat = () => {
   // MESSAGE SELECTION
   // =========================================
 
- 
-const toggleMessageSelection = (messageId) => {
-  const normalizedId = String(messageId);
+  const toggleMessageSelection = (messageId) => {
+    const normalizedId = String(messageId);
 
-  setSelectedMessageIds((previous) =>
-    previous.some((id) => String(id) === normalizedId)
-      ? previous.filter((id) => String(id) !== normalizedId)
-      : [...previous, messageId]
-  );
-};
-
+    setSelectedMessageIds((previous) =>
+      previous.some((id) => String(id) === normalizedId)
+        ? previous.filter((id) => String(id) !== normalizedId)
+        : [...previous, messageId],
+    );
+  };
 
   const clearMessageSelection = () => {
     setSelectedMessageIds([]);
@@ -395,9 +386,7 @@ const toggleMessageSelection = (messageId) => {
         return previous.filter((id) => !visibleIds.includes(id));
       }
 
-      return [
-        ...new Set([...previous, ...visibleIds]),
-      ];
+      return [...new Set([...previous, ...visibleIds])];
     });
   };
 
@@ -417,7 +406,7 @@ const toggleMessageSelection = (messageId) => {
     const conversationId = selectedConversation.id;
 
     const selectedMessages = messages.filter((item) =>
-      selectedMessageIds.includes(item.id)
+      selectedMessageIds.includes(item.id),
     );
 
     if (!selectedMessages.length) {
@@ -427,12 +416,10 @@ const toggleMessageSelection = (messageId) => {
 
     if (
       deleteForEveryone &&
-      selectedMessages.some(
-        (item) => Number(item.senderId) !== Number(userId)
-      )
+      selectedMessages.some((item) => Number(item.senderId) !== Number(userId))
     ) {
       window.alert(
-        "You can delete only your own messages for everyone. Select only messages sent by you."
+        "You can delete only your own messages for everyone. Select only messages sent by you.",
       );
       return;
     }
@@ -442,7 +429,7 @@ const toggleMessageSelection = (messageId) => {
       : "delete these messages only for you";
 
     const confirmed = window.confirm(
-      `Are you sure you want to ${actionText}? This action cannot be undone.`
+      `Are you sure you want to ${actionText}? This action cannot be undone.`,
     );
 
     if (!confirmed) return;
@@ -453,22 +440,18 @@ const toggleMessageSelection = (messageId) => {
 
       const messageIds = selectedMessages.map((item) => item.id);
 
-      await deleteMessages(
-        conversationId,
-        messageIds,
-        deleteForEveryone
-      );
+      await deleteMessages(conversationId, messageIds, deleteForEveryone);
 
       // Update the visible message list.
       setMessages((previous) =>
-        previous.filter((item) => !messageIds.includes(item.id))
+        previous.filter((item) => !messageIds.includes(item.id)),
       );
 
       clearMessageSelection();
 
       // Calculate preview from messages remaining in this conversation.
       const remainingMessages = messages.filter(
-        (item) => !messageIds.includes(item.id)
+        (item) => !messageIds.includes(item.id),
       );
 
       setLastMessages((previous) => ({
@@ -482,8 +465,7 @@ const toggleMessageSelection = (messageId) => {
       console.error("Delete selected messages error:", err);
 
       setError(
-        err.response?.data?.message ||
-          "Unable to delete selected messages."
+        err.response?.data?.message || "Unable to delete selected messages.",
       );
     } finally {
       setDeletingMessages(false);
@@ -494,78 +476,78 @@ const toggleMessageSelection = (messageId) => {
   // CLEAR CONVERSATION
   // =========================================
 
- const handleClearConversation = async (conversation) => {
-  const result = await Swal.fire({
-    title: "Clear conversation?",
-    text: "All messages in this conversation will be cleared for you.",
-    icon: "warning",
-    showCancelButton: true,
-    confirmButtonText: "Yes, clear it",
-    cancelButtonText: "Cancel",
-    confirmButtonColor: "#d33",
-    reverseButtons: true,
-  });
-
-  if (!result.isConfirmed) return;
-
-  try {
-    await clearConversation(conversation.id);
-
-    await Swal.fire({
-      title: "Cleared!",
-      text: "Conversation cleared successfully.",
-      icon: "success",
-      timer: 1800,
-      showConfirmButton: false,
+  const handleClearConversation = async (conversation) => {
+    const result = await Swal.fire({
+      title: "Clear conversation?",
+      text: "All messages in this conversation will be cleared for you.",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "Yes, clear it",
+      cancelButtonText: "Cancel",
+      confirmButtonColor: "#d33",
+      reverseButtons: true,
     });
 
-    await loadConversations();
-  } catch (error) {
-    Swal.fire({
-      title: "Error",
-      text: error.response?.data?.message || "Unable to clear conversation.",
-      icon: "error",
-    });
-  }
-};
+    if (!result.isConfirmed) return;
+
+    try {
+      await clearConversation(conversation.id);
+
+      await Swal.fire({
+        title: "Cleared!",
+        text: "Conversation cleared successfully.",
+        icon: "success",
+        timer: 1800,
+        showConfirmButton: false,
+      });
+
+      await loadConversations();
+    } catch (error) {
+      Swal.fire({
+        title: "Error",
+        text: error.response?.data?.message || "Unable to clear conversation.",
+        icon: "error",
+      });
+    }
+  };
   // =========================================
   // DELETE CONVERSATION
   // =========================================
 
- const handleDeleteConversation = async (conversation) => {
-  const result = await Swal.fire({
-    title: "Delete conversation?",
-    text: "This conversation will be removed from your chat list. This action cannot be undone.",
-    icon: "warning",
-    showCancelButton: true,
-    confirmButtonText: "Delete",
-    cancelButtonText: "Cancel",
-    confirmButtonColor: "#d33",
-    reverseButtons: true,
-  });
-
-  if (!result.isConfirmed) return;
-
-  try {
-    await deleteConversation(conversation.id);
-
-    await Swal.fire({
-      title: "Deleted!",
-      text: "Conversation deleted successfully.",
-      icon: "success",
-      timer: 1800,
-      showConfirmButton: false,
+  const handleDeleteConversation = async (conversation) => {
+    const result = await Swal.fire({
+      title: "Delete conversation?",
+      text: "This conversation will be removed from your chat list. This action cannot be undone.",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: "Delete",
+      cancelButtonText: "Cancel",
+      confirmButtonColor: "#d33",
+      reverseButtons: true,
     });
 
-    await loadConversations();
-  } catch (error) {
-    Swal.fire({
-      title: "Error",
-      text: error.response?.data?.message || "Unable to delete conversation.",
-      icon: "error",
-    });
-  }
-};
+    if (!result.isConfirmed) return;
+
+    try {
+      await deleteConversation(conversation.id);
+
+      await Swal.fire({
+        title: "Deleted!",
+        text: "Conversation deleted successfully.",
+        icon: "success",
+        timer: 1800,
+        showConfirmButton: false,
+      });
+
+      await loadConversations();
+    } catch (error) {
+      Swal.fire({
+        title: "Error",
+        text: error.response?.data?.message || "Unable to delete conversation.",
+        icon: "error",
+      });
+    }
+  };
   // =========================================
   // PIN / UNPIN CONVERSATION
   // =========================================
@@ -582,24 +564,21 @@ const toggleMessageSelection = (messageId) => {
         previous.map((item) =>
           Number(item.id) === Number(conversation.id)
             ? { ...item, pinned: nextPinned }
-            : item
-        )
+            : item,
+        ),
       );
 
       setSelectedConversation((previous) =>
         previous && Number(previous.id) === Number(conversation.id)
           ? { ...previous, pinned: nextPinned }
-          : previous
+          : previous,
       );
 
       setContextMenu(null);
     } catch (err) {
       console.error("Pin conversation error:", err);
 
-      setError(
-        err.response?.data?.message ||
-          "Unable to update pin status."
-      );
+      setError(err.response?.data?.message || "Unable to update pin status.");
     }
   };
 
@@ -619,24 +598,21 @@ const toggleMessageSelection = (messageId) => {
         previous.map((item) =>
           Number(item.id) === Number(conversation.id)
             ? { ...item, muted: nextMuted }
-            : item
-        )
+            : item,
+        ),
       );
 
       setSelectedConversation((previous) =>
         previous && Number(previous.id) === Number(conversation.id)
           ? { ...previous, muted: nextMuted }
-          : previous
+          : previous,
       );
 
       setContextMenu(null);
     } catch (err) {
       console.error("Mute conversation error:", err);
 
-      setError(
-        err.response?.data?.message ||
-          "Unable to update mute status."
-      );
+      setError(err.response?.data?.message || "Unable to update mute status.");
     }
   };
 
@@ -644,45 +620,45 @@ const toggleMessageSelection = (messageId) => {
   // BLOCK / UNBLOCK USER
   // =========================================
 
- const handleToggleBlock = async (conversation) => {
-  const currentlyBlocked = Boolean(conversation.blockedByMe);
-  const action = currentlyBlocked ? "unblock" : "block";
+  const handleToggleBlock = async (conversation) => {
+    const currentlyBlocked = Boolean(conversation.blockedByMe);
+    const action = currentlyBlocked ? "unblock" : "block";
 
-  const result = await Swal.fire({
-    title: `${currentlyBlocked ? "Unblock" : "Block"} user?`,
-    text: currentlyBlocked
-      ? "This user will be able to contact you again."
-      : "Are you sure you want to block this user?",
-    icon: "warning",
-    showCancelButton: true,
-    confirmButtonText: currentlyBlocked ? "Yes, unblock" : "Yes, block",
-    cancelButtonText: "Cancel",
-    confirmButtonColor: currentlyBlocked ? "#3085d6" : "#d33",
-    reverseButtons: true,
-  });
-
-  if (!result.isConfirmed) return;
-
-  try {
-    await setConversationBlocked(conversation.id, !currentlyBlocked);
-
-    await Swal.fire({
-      title: "Success!",
-      text: `User ${action}ed successfully.`,
-      icon: "success",
-      timer: 1800,
-      showConfirmButton: false,
+    const result = await Swal.fire({
+      title: `${currentlyBlocked ? "Unblock" : "Block"} user?`,
+      text: currentlyBlocked
+        ? "This user will be able to contact you again."
+        : "Are you sure you want to block this user?",
+      icon: "warning",
+      showCancelButton: true,
+      confirmButtonText: currentlyBlocked ? "Yes, unblock" : "Yes, block",
+      cancelButtonText: "Cancel",
+      confirmButtonColor: currentlyBlocked ? "#3085d6" : "#d33",
+      reverseButtons: true,
     });
 
-    await loadConversations();
-  } catch (error) {
-    Swal.fire({
-      title: "Error",
-      text: error.response?.data?.message || `Unable to ${action} user.`,
-      icon: "error",
-    });
-  }
-};
+    if (!result.isConfirmed) return;
+
+    try {
+      await setConversationBlocked(conversation.id, !currentlyBlocked);
+
+      await Swal.fire({
+        title: "Success!",
+        text: `User ${action}ed successfully.`,
+        icon: "success",
+        timer: 1800,
+        showConfirmButton: false,
+      });
+
+      await loadConversations();
+    } catch (error) {
+      Swal.fire({
+        title: "Error",
+        text: error.response?.data?.message || `Unable to ${action} user.`,
+        icon: "error",
+      });
+    }
+  };
 
   // =========================================
   // SIDEBAR RESIZING
@@ -699,6 +675,22 @@ const toggleMessageSelection = (messageId) => {
   };
 
   useEffect(() => {
+    const handleEscapeKey = (event) => {
+      if (event.key === "Escape" && selectedMessageIds.length > 0) {
+        event.preventDefault();
+        clearMessageSelection();
+      }
+    };
+
+    // Capture Escape before other keyboard handlers.
+    document.addEventListener("keydown", handleEscapeKey, true);
+
+    return () => {
+      document.removeEventListener("keydown", handleEscapeKey, true);
+    };
+  }, [selectedMessageIds, clearMessageSelection]);
+
+  useEffect(() => {
     const handlePointerMove = (event) => {
       if (!isResizingRef.current || !chatMainRef.current) return;
 
@@ -707,9 +699,7 @@ const toggleMessageSelection = (messageId) => {
       const maxWidth = Math.min(600, availableWidth);
       const nextWidth = event.clientX - bounds.left;
 
-      setSidebarWidth(
-        Math.max(240, Math.min(maxWidth, nextWidth))
-      );
+      setSidebarWidth(Math.max(240, Math.min(maxWidth, nextWidth)));
     };
 
     const stopResizing = () => {
@@ -765,8 +755,7 @@ const toggleMessageSelection = (messageId) => {
         ? "📎 Attachment"
         : "Message";
 
-    const isMine =
-      Number(latestMessage.senderId) === Number(userId);
+    const isMine = Number(latestMessage.senderId) === Number(userId);
 
     return isMine ? `You: ${preview}` : preview;
   };
@@ -774,9 +763,7 @@ const toggleMessageSelection = (messageId) => {
   const getConversationTime = (conversation) => {
     const latestMessage = getLatestMessage(conversation);
 
-    return formatTime(
-      latestMessage?.createdAt || conversation.updatedAt
-    );
+    return formatTime(latestMessage?.createdAt || conversation.updatedAt);
   };
 
   const getUnreadCount = (conversation) => {
@@ -791,18 +778,18 @@ const toggleMessageSelection = (messageId) => {
     .filter((conversation) =>
       getParticipantName(conversation)
         .toLowerCase()
-        .includes(conversationSearch.trim().toLowerCase())
+        .includes(conversationSearch.trim().toLowerCase()),
     )
     .sort((a, b) => Number(Boolean(b.pinned)) - Number(Boolean(a.pinned)));
 
   const filteredMessages = messages.filter((item) =>
     (item.message || "")
       .toLowerCase()
-      .includes(messageSearch.trim().toLowerCase())
+      .includes(messageSearch.trim().toLowerCase()),
   );
 
   const selectedVisibleMessageCount = filteredMessages.filter((item) =>
-    selectedMessageIds.includes(item.id)
+    selectedMessageIds.includes(item.id),
   ).length;
 
   const allVisibleMessagesSelected =
@@ -851,29 +838,23 @@ const toggleMessageSelection = (messageId) => {
             const response = await getMessages(conversation.id);
             const messageList = Array.isArray(response) ? response : [];
 
-            return [
-              conversation.id,
-              findLatestMessage(messageList),
-            ];
+            return [conversation.id, findLatestMessage(messageList)];
           } catch (err) {
             console.error(
               `Unable to load preview for conversation ${conversation.id}:`,
-              err
+              err,
             );
 
             return [conversation.id, null];
           }
-        })
+        }),
       );
 
       setLastMessages(Object.fromEntries(previews));
     } catch (err) {
       console.error("Conversation error:", err);
 
-      setError(
-        err.response?.data?.message ||
-          "Unable to load conversations."
-      );
+      setError(err.response?.data?.message || "Unable to load conversations.");
     } finally {
       setLoading(false);
     }
@@ -890,8 +871,7 @@ const toggleMessageSelection = (messageId) => {
       const data = await getMessages(conversationId);
 
       if (
-        Number(selectedConversationIdRef.current) !==
-        Number(conversationId)
+        Number(selectedConversationIdRef.current) !== Number(conversationId)
       ) {
         return;
       }
@@ -909,14 +889,10 @@ const toggleMessageSelection = (messageId) => {
     } catch (err) {
       console.error("Message loading error:", err);
 
-      setError(
-        err.response?.data?.message ||
-          "Unable to load messages."
-      );
+      setError(err.response?.data?.message || "Unable to load messages.");
     } finally {
       if (
-        Number(selectedConversationIdRef.current) ===
-        Number(conversationId)
+        Number(selectedConversationIdRef.current) === Number(conversationId)
       ) {
         setMessagesLoading(false);
       }
@@ -941,8 +917,8 @@ const toggleMessageSelection = (messageId) => {
       previous.map((item) =>
         Number(item.id) === Number(conversation.id)
           ? { ...item, unreadCount: 0 }
-          : item
-      )
+          : item,
+      ),
     );
 
     setSelectedConversation({
@@ -1010,14 +986,12 @@ const toggleMessageSelection = (messageId) => {
       return;
     }
 
-    if (
-      openedInitialConversationRef.current === initialConversationId
-    ) {
+    if (openedInitialConversationRef.current === initialConversationId) {
       return;
     }
 
     const conversation = conversations.find(
-      (item) => Number(item.id) === Number(initialConversationId)
+      (item) => Number(item.id) === Number(initialConversationId),
     );
 
     if (conversation) {
@@ -1052,13 +1026,10 @@ const toggleMessageSelection = (messageId) => {
 
   const startSpeechRecognition = () => {
     const SpeechRecognition =
-      window.SpeechRecognition ||
-      window.webkitSpeechRecognition;
+      window.SpeechRecognition || window.webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      alert(
-        "Speech recognition is not supported. Please use Google Chrome."
-      );
+      alert("Speech recognition is not supported. Please use Google Chrome.");
       return;
     }
 
@@ -1077,10 +1048,7 @@ const toggleMessageSelection = (messageId) => {
           .join(" ");
 
         setMessage((previous) =>
-          `${previous}${previous ? " " : ""}${transcript}`.slice(
-            0,
-            2000
-          )
+          `${previous}${previous ? " " : ""}${transcript}`.slice(0, 2000),
         );
       };
 
@@ -1139,9 +1107,7 @@ const toggleMessageSelection = (messageId) => {
     }
 
     if (
-      !["image/", "audio/", "video/"].some((type) =>
-        file.type.startsWith(type)
-      )
+      !["image/", "audio/", "video/"].some((type) => file.type.startsWith(type))
     ) {
       alert("Please select an image, audio or video file.");
       event.target.value = "";
@@ -1168,9 +1134,7 @@ const toggleMessageSelection = (messageId) => {
     const emoji = emojiData.emoji;
 
     setMessage((previous) =>
-      previous.length + emoji.length <= 2000
-        ? previous + emoji
-        : previous
+      previous.length + emoji.length <= 2000 ? previous + emoji : previous,
     );
 
     setShowEmojiPicker(false);
@@ -1186,11 +1150,7 @@ const toggleMessageSelection = (messageId) => {
 
     const text = message.trim();
 
-    if (
-      (!text && !selectedFile) ||
-      !selectedConversation ||
-      sending
-    ) {
+    if ((!text && !selectedFile) || !selectedConversation || sending) {
       return;
     }
 
@@ -1227,15 +1187,12 @@ const toggleMessageSelection = (messageId) => {
       setSelectedConversation((previous) =>
         previous && Number(previous.id) === Number(conversationId)
           ? { ...previous }
-          : previous
+          : previous,
       );
     } catch (err) {
       console.error("Send message error:", err);
 
-      setError(
-        err.response?.data?.message ||
-          "Unable to send message."
-      );
+      setError(err.response?.data?.message || "Unable to send message.");
     } finally {
       setSending(false);
     }
@@ -1291,9 +1248,7 @@ const toggleMessageSelection = (messageId) => {
             <input
               type="search"
               value={conversationSearch}
-              onChange={(event) =>
-                setConversationSearch(event.target.value)
-              }
+              onChange={(event) => setConversationSearch(event.target.value)}
               placeholder="Search conversations..."
               aria-label="Search conversations"
             />
@@ -1317,30 +1272,24 @@ const toggleMessageSelection = (messageId) => {
                 <span>💬</span>
                 <h3>No conversations yet</h3>
                 <p>
-                  Contact an equipment owner from the equipment details
-                  page to start chatting.
+                  Contact an equipment owner from the equipment details page to
+                  start chatting.
                 </p>
               </div>
             ) : filteredConversations.length === 0 ? (
               <div className="chat-empty">
-                <p>
-                  No conversations match “{conversationSearch}”.
-                </p>
+                <p>No conversations match “{conversationSearch}”.</p>
               </div>
             ) : (
               filteredConversations.map((conversation) => {
-                const participantName =
-                  getParticipantName(conversation);
+                const participantName = getParticipantName(conversation);
 
-                const participantImage =
-                  getParticipantImage(conversation);
+                const participantImage = getParticipantImage(conversation);
 
-                const unreadCount =
-                  getUnreadCount(conversation);
+                const unreadCount = getUnreadCount(conversation);
 
                 const isSelected =
-                  Number(selectedConversation?.id) ===
-                  Number(conversation.id);
+                  Number(selectedConversation?.id) === Number(conversation.id);
 
                 return (
                   <div
@@ -1397,10 +1346,7 @@ const toggleMessageSelection = (messageId) => {
                           title="Conversation options"
                           aria-label={`Options for ${participantName}`}
                           onClick={(event) =>
-                            openConversationContextMenu(
-                              event,
-                              conversation
-                            )
+                            openConversationContextMenu(event, conversation)
                           }
                         >
                           ⋮
@@ -1416,9 +1362,13 @@ const toggleMessageSelection = (messageId) => {
                         </span>
 
                         <span className="conversation-status-icons">
-                          {conversation.pinned && <span title="Pinned">📌</span>}
+                          {conversation.pinned && (
+                            <span title="Pinned">📌</span>
+                          )}
                           {conversation.muted && <span title="Muted">🔕</span>}
-                          {conversation.blocked && <span title="Blocked">🚫</span>}
+                          {conversation.blocked && (
+                            <span title="Blocked">🚫</span>
+                          )}
                         </span>
 
                         {unreadCount > 0 && (
@@ -1477,9 +1427,7 @@ const toggleMessageSelection = (messageId) => {
                 <button
                   type="button"
                   className="chat-profile-avatar-button"
-                  onClick={() =>
-                    openParticipantProfile(selectedConversation)
-                  }
+                  onClick={() => openParticipantProfile(selectedConversation)}
                   title="View owner profile"
                   aria-label="View participant profile"
                 >
@@ -1490,9 +1438,7 @@ const toggleMessageSelection = (messageId) => {
                 </button>
 
                 <div className="chat-participant-info">
-                  <h3>
-                    {getParticipantName(selectedConversation)}
-                  </h3>
+                  <h3>{getParticipantName(selectedConversation)}</h3>
                   <small>
                     {selectedConversation.blocked
                       ? "Blocked"
@@ -1505,9 +1451,7 @@ const toggleMessageSelection = (messageId) => {
                     type="search"
                     className="chat-message-search"
                     value={messageSearch}
-                    onChange={(event) =>
-                      setMessageSearch(event.target.value)
-                    }
+                    onChange={(event) => setMessageSearch(event.target.value)}
                     placeholder="Search messages..."
                     aria-label="Search messages in this conversation"
                   />
@@ -1515,7 +1459,9 @@ const toggleMessageSelection = (messageId) => {
                   <button
                     type="button"
                     className="chat-call-button audio-call"
-                    onClick={() => call.startCall("audio")}
+                    onClick={() =>
+                      call.startCall("audio", selectedConversation.id)
+                    }
                     disabled={
                       !call.connected ||
                       call.callState !== "idle" ||
@@ -1529,7 +1475,9 @@ const toggleMessageSelection = (messageId) => {
                   <button
                     type="button"
                     className="chat-call-button video-call"
-                    onClick={() => call.startCall("video")}
+                    onClick={() =>
+                      call.startCall("video", selectedConversation.id)
+                    }
                     disabled={
                       !call.connected ||
                       call.callState !== "idle" ||
@@ -1546,9 +1494,7 @@ const toggleMessageSelection = (messageId) => {
 
               {selectedMessageIds.length > 0 && (
                 <div className="chat-selection-toolbar">
-                  <span>
-                    {selectedMessageIds.length} selected
-                  </span>
+                  <span>{selectedMessageIds.length} selected</span>
 
                   <button
                     type="button"
@@ -1562,9 +1508,7 @@ const toggleMessageSelection = (messageId) => {
 
                   <button
                     type="button"
-                    onClick={() =>
-                      handleDeleteSelectedMessages(false)
-                    }
+                    onClick={() => handleDeleteSelectedMessages(false)}
                     disabled={deletingMessages}
                   >
                     {deletingMessages ? "Deleting..." : "Delete for me"}
@@ -1572,12 +1516,8 @@ const toggleMessageSelection = (messageId) => {
 
                   <button
                     type="button"
-                    onClick={() =>
-                      handleDeleteSelectedMessages(true)
-                    }
-                    disabled={
-                      deletingMessages || !canDeleteForEveryone
-                    }
+                    onClick={() => handleDeleteSelectedMessages(true)}
+                    disabled={deletingMessages || !canDeleteForEveryone}
                     title={
                       !canDeleteForEveryone
                         ? "Select only your own messages"
@@ -1599,10 +1539,7 @@ const toggleMessageSelection = (messageId) => {
 
               {/* MESSAGE LIST */}
 
-              <div
-                className="chat-messages"
-                ref={chatMessagesRef}
-              >
+              <div className="chat-messages" ref={chatMessagesRef}>
                 {messagesLoading ? (
                   <p className="chat-info">Loading messages...</p>
                 ) : messages.length === 0 ? (
@@ -1611,17 +1548,13 @@ const toggleMessageSelection = (messageId) => {
                   </div>
                 ) : filteredMessages.length === 0 ? (
                   <div className="chat-empty">
-                    <p>
-                      No messages match “{messageSearch}”.
-                    </p>
+                    <p>No messages match “{messageSearch}”.</p>
                   </div>
                 ) : (
                   filteredMessages.map((item) => {
-                    const isMine =
-                      Number(item.senderId) === Number(userId);
+                    const isMine = Number(item.senderId) === Number(userId);
 
-                    const isSelected =
-                      selectedMessageIds.includes(item.id);
+                    const isSelected = selectedMessageIds.includes(item.id);
 
                     return (
                       <div
@@ -1641,9 +1574,7 @@ const toggleMessageSelection = (messageId) => {
                           <input
                             type="checkbox"
                             checked={isSelected}
-                            onChange={() =>
-                              toggleMessageSelection(item.id)
-                            }
+                            onChange={() => toggleMessageSelection(item.id)}
                             aria-label="Select message"
                           />
                         </label>
@@ -1676,10 +1607,7 @@ const toggleMessageSelection = (messageId) => {
 
               {/* MESSAGE COMPOSER */}
 
-              <form
-                className="chat-input-area"
-                onSubmit={handleSendMessage}
-              >
+              <form className="chat-input-area" onSubmit={handleSendMessage}>
                 {selectedFile && (
                   <div className="chat-selected-file">
                     <span>📎 {selectedFile.name}</span>
@@ -1702,17 +1630,12 @@ const toggleMessageSelection = (messageId) => {
                 )}
 
                 <div className="chat-message-composer">
-                  <div
-                    className="chat-input-wrapper"
-                    ref={emojiPickerRef}
-                  >
+                  <div className="chat-input-wrapper" ref={emojiPickerRef}>
                     <input
                       ref={messageInputRef}
                       type="text"
                       value={message}
-                      onChange={(event) =>
-                        setMessage(event.target.value)
-                      }
+                      onChange={(event) => setMessage(event.target.value)}
                       placeholder={
                         selectedConversation.blocked
                           ? "Unblock user to send a message"
@@ -1750,14 +1673,10 @@ const toggleMessageSelection = (messageId) => {
 
                   <select
                     value={speechLanguage}
-                    onChange={(event) =>
-                      setSpeechLanguage(event.target.value)
-                    }
+                    onChange={(event) => setSpeechLanguage(event.target.value)}
                     className="chat-language-select"
                     disabled={
-                      sending ||
-                      isListening ||
-                      selectedConversation.blocked
+                      sending || isListening || selectedConversation.blocked
                     }
                     aria-label="Speech language"
                     title="Speech language"
@@ -1797,14 +1716,10 @@ const toggleMessageSelection = (messageId) => {
                     }`}
                     disabled={sending || selectedConversation.blocked}
                     title={
-                      isListening
-                        ? "Stop voice typing"
-                        : "Start voice typing"
+                      isListening ? "Stop voice typing" : "Start voice typing"
                     }
                     aria-label={
-                      isListening
-                        ? "Stop voice typing"
-                        : "Voice typing"
+                      isListening ? "Stop voice typing" : "Voice typing"
                     }
                   >
                     <span>{isListening ? "⏹" : "🎤"}</span>
@@ -1830,9 +1745,7 @@ const toggleMessageSelection = (messageId) => {
             <div className="chat-placeholder">
               <span>💬</span>
               <h3>Select a conversation</h3>
-              <p>
-                Choose an equipment owner to view messages.
-              </p>
+              <p>Choose an equipment owner to view messages.</p>
             </div>
           )}
         </section>
@@ -1866,27 +1779,13 @@ const toggleMessageSelection = (messageId) => {
             closeConversationContextMenu();
             openParticipantProfile(conversation);
           }}
-          onClear={() =>
-            handleClearConversation(contextMenu.conversation)
-          }
-          onDelete={() =>
-            handleDeleteConversation(contextMenu.conversation)
-          }
-          onBlock={() =>
-            handleToggleBlock(contextMenu.conversation)
-          }
-          onPin={() =>
-            handleTogglePin(contextMenu.conversation)
-          }
-          onMute={() =>
-            handleToggleMute(contextMenu.conversation)
-          }
+          onClear={() => handleClearConversation(contextMenu.conversation)}
+          onDelete={() => handleDeleteConversation(contextMenu.conversation)}
+          onBlock={() => handleToggleBlock(contextMenu.conversation)}
+          onPin={() => handleTogglePin(contextMenu.conversation)}
+          onMute={() => handleToggleMute(contextMenu.conversation)}
         />
       )}
-
-      {/* WEBRTC CALL PANEL */}
-
-      {selectedConversation && <CallPanel call={call} />}
 
       {/* PARTICIPANT PROFILE MODAL */}
 
