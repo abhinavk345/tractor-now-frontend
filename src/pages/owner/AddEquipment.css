@@ -578,3 +578,89 @@
     font-size: 17px;
   }
 }
+.category-select-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+}
+
+.category-select-row select {
+    flex: 1;
+    min-width: 0;
+}
+
+.add-category-button {
+    flex-shrink: 0;
+    min-height: 42px;
+    padding: 0 16px;
+    border: 1px solid #198754;
+    border-radius: 8px;
+    background: #198754;
+    color: #fff;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.add-category-button:hover {
+    background: #146c43;
+}
+
+.add-category-button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+.category-modal-form {
+    text-align: left;
+}
+
+.category-modal-field {
+    margin: 14px 0;
+}
+
+.category-modal-field label {
+    display: block;
+    margin-bottom: 6px;
+    font-weight: 600;
+    font-size: 14px;
+}
+
+.category-modal-field input {
+    width: 100%;
+    box-sizing: border-box;
+    margin: 0;
+}
+
+#category-image-preview {
+    display: flex;
+    justify-content: flex-start;
+}
+
+/* Category image upload inside SweetAlert popup */
+.swal2-popup .category-image-input {
+  display: block;
+  width: 100%;
+  margin-top: 10px;
+  padding: 10px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  background: #f9fafb;
+  font-size: 13px;
+}
+
+.swal2-popup .category-image-input::file-selector-button {
+  padding: 9px 15px;
+  margin-right: 12px;
+  border: none;
+  border-radius: 6px;
+  background: #198754;
+  color: white;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.swal2-popup .category-image-input::file-selector-button:hover {
+  background: #146c43;
+}

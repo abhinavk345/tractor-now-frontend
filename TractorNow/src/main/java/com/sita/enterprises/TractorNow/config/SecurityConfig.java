@@ -123,10 +123,17 @@ public class SecurityConfig {
                         // -----------------------------------------
                         // PUBLIC EQUIPMENT CATEGORIES
                         // -----------------------------------------
-                        .requestMatchers(
-                                "/api/equipment-category-images",
-                                "/api/equipment-category-images/**"
-                        ).permitAll()
+
+                                // Only equipment owners and admins can create categories.
+                                .requestMatchers(
+                                        HttpMethod.POST,
+                                        "/api/equipment-category-images",
+                                        "/api/equipment-category-images/"
+                                ).hasAnyAuthority(
+                                        "ROLE_EQUIPMENT_OWNER",
+                                        "ROLE_OWNER",
+                                        "ROLE_ADMIN"
+                                )
 
                         // -----------------------------------------
                         // ADD EQUIPMENT - SINGLE AND BULK

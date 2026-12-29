@@ -3,9 +3,6 @@ import axios from "axios";
 import { useNavigate } from "react-router-dom";
 import "./FarmerHome.css";
 import { useLanguage } from "../../context/LanguageContext";
-import { getEquipmentCategories } from "../../services/AuthService";
-import { getConversations } from "../../services/ChatService";
-import AppIcon from "../../components/common/AppIcon";
 
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || "http://localhost:8080/api";
@@ -15,41 +12,109 @@ const API_ORIGIN = API_BASE_URL.replace(/\/api\/?$/, "");
 const getCategoryImageUrl = (imageUrl) => {
   if (!imageUrl) return "";
   if (/^https?:\/\//i.test(imageUrl)) return imageUrl;
+
   return `${API_ORIGIN}${imageUrl.startsWith("/") ? "" : "/"}${imageUrl}`;
 };
 
+// Normalize category names for translation keys and comparisons.
+const normalizeCategoryKey = (value) => {
+  return String(value || "other")
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, "_");
+};
 
+// Get the appropriate icon using the dynamic category name first.
+const getEquipmentIcon = (categoryName, legacyType) => {
+  const category = normalizeCategoryKey(categoryName);
+  const legacy = normalizeCategoryKey(legacyType);
+
+  const icons = {
+    tractor: "🚜",
+    rotavator: "🌾",
+    trolley: "🚚",
+    sprayer: "💦",
+    cultivator: "⚙️",
+    harvester: "🌾",
+    thresher: "🌾",
+    paddy_thresher: "🌾",
+    plough: "🚜",
+    plow: "🚜",
+    seeder: "🌱",
+    seed_drill: "🌱",
+    other: "🚜",
+  };
+
+  if (icons[category]) return icons[category];
+  if (icons[legacy]) return icons[legacy];
+
+  // Match custom categories by their names.
+  if (category.includes("thresher")) return "🌾";
+  if (category.includes("harvester")) return "🌾";
+  if (category.includes("spray")) return "💦";
+  if (category.includes("tractor")) return "🚜";
+  if (category.includes("trolley")) return "🚚";
+  if (category.includes("seed")) return "🌱";
+  if (category.includes("plough") || category.includes("plow")) return "🚜";
+
+  return "🚜";
+};
+
+// Extract equipment category name from different possible API response formats.
+const getEquipmentCategoryName = (item, categories = []) => {
+  const directCategory =
+    item.category?.name ||
+    item.category?.categoryName ||
+    (typeof item.category === "string" ? item.category : "") ||
+    item.categoryName ||
+    item.category_name ||
+    item.equipmentCategory?.name ||
+    item.equipmentCategory?.categoryName;
+
+  if (directCategory) {
+    return String(directCategory).trim();
+  }
+
+  // If the equipment response contains only categoryId,
+  // resolve its name from the categories API.
+  const categoryId =
+    item.categoryId ??
+    item.equipmentCategoryId ??
+    item.category?.id ??
+    item.equipmentCategory?.id;
+
+  if (categoryId != null) {
+    const matchedCategory = categories.find(
+      (category) => String(category.id) === String(categoryId),
+    );
+
+    if (matchedCategory?.name) {
+      return String(matchedCategory.name).trim();
+    }
+  }
+
+  // Legacy fallback. This should only be used if the category
+  // name is not provided by the backend or categories API.
+  return item.type || "OTHER";
+};
 
 const FarmerHome = () => {
   const { t } = useLanguage();
   const navigate = useNavigate();
-  const [unreadChatCount, setUnreadChatCount] = useState(0);
-  const didLoadChatCountRef = useRef(false);
 
-  useEffect(() => {
-    if (didLoadChatCountRef.current) return;
-    didLoadChatCountRef.current = true;
+  const getSavedLocation = () => {
+    try {
+      return JSON.parse(localStorage.getItem("farmerLocation") || "null");
+    } catch {
+      return null;
+    }
+  };
 
-    getConversations()
-      .then((response) => {
-        const list = Array.isArray(response) ? response :
-          Array.isArray(response?.data) ? response.data : [];
-        const unread = list.reduce(
-          (total, item) => total + Number(item.unreadCount || 0), 0
-        );
-        setUnreadChatCount(unread);
-      })
-      .catch((error) => {
-        console.error("Unable to load chat badge count:", error);
-      });
-  }, []);
-
-  const savedLocation = JSON.parse(
-    localStorage.getItem("farmerLocation") || "null",
-  );
+  const savedLocation = getSavedLocation();
 
   const [location, setLocation] = useState(savedLocation);
   const [locationLoading, setLocationLoading] = useState(false);
+
   const [searchText, setSearchText] = useState("");
   const [showSuggestions, setShowSuggestions] = useState(false);
   const searchInputRef = useRef(null);
@@ -58,167 +123,13 @@ const FarmerHome = () => {
   const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [categoriesError, setCategoriesError] = useState("");
 
-const [nearbyEquipment, setNearbyEquipment] = useState([]);
-const [equipmentLoading, setEquipmentLoading] = useState(true);
-const [equipmentError, setEquipmentError] = useState("");
+  const [nearbyEquipment, setNearbyEquipment] = useState([]);
+  const [equipmentLoading, setEquipmentLoading] = useState(true);
+  const [equipmentError, setEquipmentError] = useState("");
 
-useEffect(() => {
-  let isMounted = true;
-
-  const fetchEquipment = async () => {
-    try {
-      setEquipmentLoading(true);
-      setEquipmentError("");
-
-      const hasLocation =
-        location?.latitude != null &&
-        location?.longitude != null &&
-        Number.isFinite(Number(location.latitude)) &&
-        Number.isFinite(Number(location.longitude));
-
-      let response;
-
-      if (hasLocation) {
-        // Load equipment near the farmer
-        response = await axios.get(`${API_BASE_URL}/equipment/nearby`, {
-          params: {
-            latitude: location.latitude,
-            longitude: location.longitude,
-            radius: 50,
-          },
-        });
-      } else {
-        // No saved GPS location: load all equipment
-        response = await axios.get(`${API_BASE_URL}/equipment`);
-      }
-
-      const responseData = response.data;
-
-      const equipmentList = Array.isArray(responseData)
-        ? responseData
-        : Array.isArray(responseData?.data)
-        ? responseData.data
-        : Array.isArray(responseData?.content)
-        ? responseData.content
-        : [];
-
-      const icons = {
-        TRACTOR: "🚜",
-        ROTAVATOR: "🌾",
-        TROLLEY: "🚚",
-        SPRAYER: "💦",
-        CULTIVATOR: "⚙️",
-        HARVESTER: "🌾",
-        THRESHER: "🌾",
-        PLOUGH: "🚜",
-        SEEDER: "🌱",
-        OTHER: "🚜",
-      };
-
-      const formattedEquipment = equipmentList.map((item) => {
-        const type = String(item.type || "OTHER").toUpperCase();
-
-        return {
-          ...item,
-          type,
-          translationKey: `equipment.${type.toLowerCase()}`,
-          icon: icons[type] || "🚜",
-          price: item.pricePerHour ?? 0,
-          reviews: item.reviewCount ?? 0,
-          owner: item.ownerName || "Equipment Owner",
-          imageUrl: item.imageUrl || "",
-          available: item.available ?? false,
-          operatorAvailable: item.operatorAvailable ?? false,
-        };
-      });
-
-      if (isMounted) {
-        setNearbyEquipment(formattedEquipment);
-      }
-    } catch (error) {
-      console.error("Error loading equipment:", error);
-
-      if (isMounted) {
-        setEquipmentError(
-          error.response?.data?.message ||
-            "Unable to load equipment. Please try again."
-        );
-        setNearbyEquipment([]);
-      }
-    } finally {
-      if (isMounted) {
-        setEquipmentLoading(false);
-      }
-    }
-  };
-
-  fetchEquipment();
-
-  return () => {
-    isMounted = false;
-  };
-}, [location?.latitude, location?.longitude]);
-
-
-  const focusHomeSearch = () => {
-    setShowSuggestions(true);
-    requestAnimationFrame(() => {
-      searchInputRef.current?.focus();
-      searchInputRef.current?.scrollIntoView({
-        behavior: "smooth",
-        block: "center",
-      });
-    });
-  };
-
-  const handleCategoryClick = (categoryName) => {
-    setSearchText(categoryName || "");
-    focusHomeSearch();
-  };
-
-const getStoredUser = () => {
-  try {
-    return JSON.parse(localStorage.getItem("user") || "null");
-  } catch {
-    return null;
-  }
-};
-
-const [user, setUser] = useState(getStoredUser);
-
-useEffect(() => {
-  const refreshUser = () => {
-    setUser(getStoredUser());
-  };
-
-  window.addEventListener("storage", refreshUser);
-  window.addEventListener("tractor-user-updated", refreshUser);
-
-  refreshUser();
-
-  return () => {
-    window.removeEventListener("storage", refreshUser);
-    window.removeEventListener("tractor-user-updated", refreshUser);
-  };
-}, []);
-
-
-  const searchSuggestions = nearbyEquipment.filter((item) => {
-    const query = searchText.trim().toLowerCase();
-
-    if (!query) return false;
-
-    return (
-      item.name?.toLowerCase().includes(query) ||
-      item.type?.toLowerCase().includes(query) ||
-      item.type
-        ?.toLowerCase()
-        .replace(/s$/, "")
-        .includes(query.replace(/s$/, "")) ||
-      item.village?.toLowerCase().includes(query) ||
-      item.district?.toLowerCase().includes(query)
-    );
-  });
+  // =========================================
+  // FETCH EQUIPMENT CATEGORIES
+  // =========================================
 
   useEffect(() => {
     let isMounted = true;
@@ -228,54 +139,34 @@ useEffect(() => {
         setCategoriesLoading(true);
         setCategoriesError("");
 
-        // Category images come from the database-backed Spring Boot endpoint.
-        const imageRequest = axios.get(
+        const response = await axios.get(
           `${API_BASE_URL}/equipment-category-images`,
           { withCredentials: true },
         );
 
-        // Keep the existing equipment category-count endpoint.
-        const countRequest = getEquipmentCategories();
+        const responseData = response.data;
 
-        const [imageResult, countResult] = await Promise.allSettled([
-          imageRequest,
-          countRequest,
-        ]);
+        const categories = Array.isArray(responseData)
+          ? responseData
+          : Array.isArray(responseData?.data)
+            ? responseData.data
+            : Array.isArray(responseData?.content)
+              ? responseData.content
+              : [];
 
-        if (imageResult.status !== "fulfilled") {
-          throw imageResult.reason;
-        }
-
-        const imageData = imageResult.value?.data;
-        const imageCategories = Array.isArray(imageData) ? imageData : [];
-
-        const countCategories =
-          countResult.status === "fulfilled" && Array.isArray(countResult.value)
-            ? countResult.value
-            : [];
-
-        const mergedCategories = imageCategories.map((category) => {
-          const matchingCount = countCategories.find(
-            (item) =>
-              String(item.name).toUpperCase() ===
-              String(category.name).toUpperCase(),
-          );
-
-          return {
+        const normalizedCategories = categories
+          .filter((category) => category && category.name)
+          .map((category) => ({
             ...category,
-            count: matchingCount?.count ?? category.count ?? 0,
-          };
-        });
+            id: category.id ?? category.name,
+            name: String(category.name).trim(),
+            count: Number(category.count ?? 0),
+            imageUrl: category.imageUrl || category.image_url || "",
+          }))
+          .filter((category) => category.name.length > 0);
 
         if (isMounted) {
-          setEquipmentCategories(mergedCategories);
-        }
-
-        if (countResult.status === "rejected") {
-          console.warn(
-            "Category images loaded, but equipment counts could not be loaded:",
-            countResult.reason,
-          );
+          setEquipmentCategories(normalizedCategories);
         }
       } catch (error) {
         console.error("Category loading error:", error);
@@ -286,6 +177,8 @@ useEffect(() => {
               error.message ||
               "Unable to load categories.",
           );
+
+          setEquipmentCategories([]);
         }
       } finally {
         if (isMounted) {
@@ -300,6 +193,215 @@ useEffect(() => {
       isMounted = false;
     };
   }, []);
+
+  // =========================================
+  // FETCH NEARBY EQUIPMENT
+  // =========================================
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const fetchEquipment = async () => {
+      try {
+        setEquipmentLoading(true);
+        setEquipmentError("");
+
+        const hasLocation =
+          location?.latitude != null &&
+          location?.longitude != null &&
+          Number.isFinite(Number(location.latitude)) &&
+          Number.isFinite(Number(location.longitude));
+
+        let response;
+
+        if (hasLocation) {
+          response = await axios.get(`${API_BASE_URL}/equipment/nearby`, {
+            params: {
+              latitude: location.latitude,
+              longitude: location.longitude,
+              radius: 50,
+            },
+          });
+        } else {
+          response = await axios.get(`${API_BASE_URL}/equipment`);
+        }
+
+        const responseData = response.data;
+
+        const equipmentList = Array.isArray(responseData)
+          ? responseData
+          : Array.isArray(responseData?.data)
+            ? responseData.data
+            : Array.isArray(responseData?.content)
+              ? responseData.content
+              : [];
+
+        const formattedEquipment = equipmentList.map((item) => {
+          // Backend categoryName is the primary source.
+          const categoryName =
+            typeof item.categoryName === "string" && item.categoryName.trim()
+              ? item.categoryName.trim()
+              : typeof item.category === "string" && item.category.trim()
+                ? item.category.trim()
+                : item.category?.name?.trim() || item.type || "Uncategorized";
+
+          const categoryKey = categoryName
+            .trim()
+            .toLowerCase()
+            .replace(/\s+/g, "_")
+            .replace(/-/g, "_");
+
+          const legacyType = String(
+            item.type || categoryName || "OTHER",
+          ).toUpperCase();
+
+          const icons = {
+            TRACTOR: "🚜",
+            ROTAVATOR: "🌾",
+            TROLLEY: "🚚",
+            SPRAYER: "💦",
+            CULTIVATOR: "⚙️",
+            HARVESTER: "🌾",
+            THRESHER: "🌾",
+            PLOUGH: "🚜",
+            SEEDER: "🌱",
+            OTHER: "🚜",
+          };
+
+          return {
+            ...item,
+
+            // Preserve both fields independently.
+            type: legacyType,
+            categoryId: item.categoryId ?? item.category?.id ?? null,
+            categoryName,
+
+            translationKey: `equipment.${categoryKey}`,
+            icon: icons[legacyType] || "🚜",
+
+            price: item.pricePerHour ?? 0,
+            reviews: item.reviewCount ?? 0,
+            owner: item.ownerName || "Equipment Owner",
+            imageUrl: item.imageUrl || "",
+            available: item.available ?? false,
+            operatorAvailable: item.operatorAvailable ?? false,
+          };
+        });
+
+        console.table(
+          formattedEquipment.map((item) => ({
+            id: item.id,
+            name: item.name,
+            type: item.type,
+            categoryId: item.categoryId,
+            categoryName: item.categoryName,
+          })),
+        );
+
+        if (isMounted) {
+          setNearbyEquipment(formattedEquipment);
+        }
+      } catch (error) {
+        console.error("Error loading equipment:", error);
+
+        if (isMounted) {
+          setEquipmentError(
+            error.response?.data?.message ||
+              "Unable to load equipment. Please try again.",
+          );
+
+          setNearbyEquipment([]);
+        }
+      } finally {
+        if (isMounted) {
+          setEquipmentLoading(false);
+        }
+      }
+    };
+
+    fetchEquipment();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [location?.latitude, location?.longitude, equipmentCategories]);
+
+  // =========================================
+  // RESOLVE CATEGORY NAME AFTER CATEGORY LOAD
+  // =========================================
+  // Handles APIs that return categoryId but do not include category.name.
+
+  useEffect(() => {
+    if (!equipmentCategories.length) return;
+
+    setNearbyEquipment((previousEquipment) =>
+      previousEquipment.map((item) => {
+        const categoryName = getEquipmentCategoryName(
+          item,
+          equipmentCategories,
+        );
+
+        const categoryKey = normalizeCategoryKey(categoryName);
+
+        return {
+          ...item,
+          categoryName,
+          translationKey: `equipment.${categoryKey}`,
+          icon: getEquipmentIcon(categoryName, item.type),
+        };
+      }),
+    );
+  }, [equipmentCategories]);
+
+  // =========================================
+  // SEARCH
+  // =========================================
+
+  const focusHomeSearch = () => {
+    setShowSuggestions(true);
+
+    requestAnimationFrame(() => {
+      searchInputRef.current?.focus();
+
+      searchInputRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    });
+  };
+
+  const handleCategoryClick = (categoryName) => {
+    setSearchText(categoryName || "");
+    focusHomeSearch();
+  };
+
+  const searchSuggestions = nearbyEquipment.filter((item) => {
+    const query = searchText.trim().toLowerCase();
+
+    if (!query) return false;
+
+    const name = String(item.name || "").toLowerCase();
+    const type = String(item.type || "").toLowerCase();
+    const category = String(item.categoryName || "").toLowerCase();
+    const village = String(item.village || "").toLowerCase();
+    const district = String(item.district || "").toLowerCase();
+
+    const normalizedQuery = query.replace(/s$/, "");
+
+    return (
+      name.includes(query) ||
+      type.includes(query) ||
+      category.includes(query) ||
+      type.replace(/s$/, "").includes(normalizedQuery) ||
+      category.replace(/s$/, "").includes(normalizedQuery) ||
+      village.includes(query) ||
+      district.includes(query)
+    );
+  });
+
+  // =========================================
+  // LOCATION UPDATE
+  // =========================================
 
   const handleUpdateLocation = () => {
     if (!navigator.geolocation) {
@@ -389,16 +491,14 @@ useEffect(() => {
     );
   };
 
+  // =========================================
+  // RENDER
+  // =========================================
+
   return (
     <div className="app-layout">
-   
-
-      {/* ================= MAIN ================= */}
-
       <main className="main-content">
-        {/* ================= LOCATION ================= */}
-
-        {/* ================= LOCATION ================= */}
+        {/* LOCATION */}
 
         <section className="location-banner">
           <div className="location-icon">📍</div>
@@ -434,15 +534,14 @@ useEffect(() => {
           </button>
         </section>
 
-        {/* ================= WELCOME ================= */}
+        {/* WELCOME */}
 
         <section className="welcome-section">
           <h2>{t("home.findEquipment")}</h2>
-
           <p>{t("home.welcome")}</p>
         </section>
 
-        {/* ================= LIVE EQUIPMENT SEARCH ================= */}
+        {/* LIVE EQUIPMENT SEARCH */}
 
         <section className="search-section">
           <div className="live-search-container">
@@ -461,7 +560,6 @@ useEffect(() => {
                 }}
                 onFocus={() => setShowSuggestions(true)}
                 onBlur={() => {
-                  // Allow suggestion click before closing
                   setTimeout(() => setShowSuggestions(false), 150);
                 }}
                 autoComplete="off"
@@ -492,18 +590,21 @@ useEffect(() => {
                       onMouseDown={() => {
                         setShowSuggestions(false);
                         setSearchText(item.name || "");
+
                         navigate(`/equipment/${item.id}`, {
                           state: { equipment: item },
                         });
                       }}
                     >
-                      <span className="suggestion-icon">🚜</span>
+                      <span className="suggestion-icon">
+                        {item.icon || "🚜"}
+                      </span>
 
                       <span className="suggestion-details">
                         <strong>{item.name}</strong>
 
                         <small>
-                          {item.type || "Equipment"} ·{" "}
+                          {item.categoryName || item.type || "Equipment"} ·{" "}
                           {item.village ||
                             item.district ||
                             "Location unavailable"}
@@ -525,7 +626,7 @@ useEffect(() => {
           </div>
         </section>
 
-        {/* ================= CATEGORIES ================= */}
+        {/* CATEGORIES */}
 
         <section className="section">
           <div className="section-header">
@@ -590,8 +691,17 @@ useEffect(() => {
                   )}
 
                   <strong>
-                    {t(`equipment.${category.name.toLowerCase()}`) ||
-                      category.name}
+                    {(() => {
+                      const key = `equipment.${normalizeCategoryKey(
+                        category.name,
+                      )}`;
+
+                      const translated = t(key);
+
+                      return translated && translated !== key
+                        ? translated
+                        : category.name;
+                    })()}
                   </strong>
 
                   <small>
@@ -603,13 +713,12 @@ useEffect(() => {
           </div>
         </section>
 
-        {/* ================= NEARBY EQUIPMENT ================= */}
+        {/* NEARBY EQUIPMENT */}
 
         <section className="section">
           <div className="section-header">
             <div>
               <h3>{t("home.nearbyEquipment")}</h3>
-
               <p>{t("location.nearby")}</p>
             </div>
 
@@ -623,99 +732,115 @@ useEffect(() => {
           </div>
 
           <div className="equipment-grid">
-            {nearbyEquipment.map((equipment) => (
-              <article key={equipment.id} className="equipment-card">
-                {/* Image */}
+            {equipmentLoading ? (
+              <p className="category-loading">Loading equipment...</p>
+            ) : equipmentError ? (
+              <p className="category-error">{equipmentError}</p>
+            ) : nearbyEquipment.length === 0 ? (
+              <p>No equipment found nearby.</p>
+            ) : (
+              nearbyEquipment.map((equipment) => (
+                <article key={equipment.id} className="equipment-card">
+                  {/* IMAGE */}
 
-                <div className="equipment-image">
-                  <span className="equipment-main-icon">{equipment.icon}</span>
-
-                  <div className="availability-badge">
-                    <span
-                      className={
-                        equipment.available
-                          ? "status-dot online"
-                          : "status-dot offline"
-                      }
-                    />
-                    {equipment.available
-                      ? t("equipment.availableNow")
-                      : t("equipment.currentlyBooked")}
-                  </div>
-
-                  <div className="distance-badge">
-                    📍 {equipment.distance} {t("location.kilometer")}
-                  </div>
-                </div>
-
-                {/* Details */}
-
-                <div className="equipment-details">
-                  <div className="equipment-type">
-                    {t(equipment.translationKey)}
-                  </div>
-
-                  <h4>{equipment.name}</h4>
-
-                  <div className="equipment-location">
-                    📍 {equipment.village}, {equipment.district}
-                  </div>
-
-                  <div className="equipment-rating">
-                    <span>⭐ {equipment.rating}</span>
-
-                    <span>
-                      ({equipment.reviews} {t("equipment.reviews")})
+                  <div className="equipment-image">
+                    <span className="equipment-main-icon">
+                      {equipment.icon}
                     </span>
-                  </div>
 
-                  <div className="equipment-owner">
-                    {t("equipment.owner")}: {equipment.owner}
-                  </div>
+                    <div className="availability-badge">
+                      <span
+                        className={
+                          equipment.available
+                            ? "status-dot online"
+                            : "status-dot offline"
+                        }
+                      />
 
-                  <div className="equipment-footer">
-                    <div className="equipment-price">
-                      <strong>₹{equipment.price}</strong>
-
-                      <span>{t("equipment.pricePerHour")}</span>
+                      {equipment.available
+                        ? t("equipment.availableNow")
+                        : t("equipment.currentlyBooked")}
                     </div>
 
-                    {equipment.operatorAvailable && (
-                      <span className="operator-badge">
-                        👨‍🔧 {t("equipment.operatorAvailable")}
-                      </span>
+                    {equipment.distance != null && (
+                      <div className="distance-badge">
+                        📍 {equipment.distance} {t("location.kilometer")}
+                      </div>
                     )}
                   </div>
 
-                  <button
-                    type="button"
-                    className="primary-button full-width equipment-book-button"
-                    disabled={!equipment.available}
-                    onClick={() =>
-                      navigate(`/equipment/${equipment.id}`, {
-                        state: {
-                          equipment,
-                        },
-                      })
-                    }
-                  >
-                    {equipment.available
-                      ? t("common.viewBook")
-                      : t("equipment.currentlyBooked")}
-                  </button>
-                </div>
-              </article>
-            ))}
+                  {/* DETAILS */}
+
+                  <div className="equipment-details">
+                    <div className="equipment-type">
+                      {equipment.categoryName ||
+                        equipment.type ||
+                        "Uncategorized"}
+                    </div>
+
+                    <h4>{equipment.name}</h4>
+
+                    <div className="equipment-location">
+                      📍{" "}
+                      {[equipment.village, equipment.district]
+                        .filter(Boolean)
+                        .join(", ") || "Location unavailable"}
+                    </div>
+
+                    <div className="equipment-rating">
+                      <span>⭐ {equipment.rating ?? 0}</span>
+
+                      <span>
+                        ({equipment.reviews} {t("equipment.reviews")})
+                      </span>
+                    </div>
+
+                    <div className="equipment-owner">
+                      {t("equipment.owner")}: {equipment.owner}
+                    </div>
+
+                    <div className="equipment-footer">
+                      <div className="equipment-price">
+                        <strong>₹{equipment.price}</strong>
+                        <span>{t("equipment.pricePerHour")}</span>
+                      </div>
+
+                      {equipment.operatorAvailable && (
+                        <span className="operator-badge">
+                          👨‍🔧 {t("equipment.operatorAvailable")}
+                        </span>
+                      )}
+                    </div>
+
+                    <button
+                      type="button"
+                      className="primary-button full-width equipment-book-button"
+                      disabled={!equipment.available}
+                      onClick={() =>
+                        navigate(`/equipment/${equipment.id}`, {
+                          state: {
+                            equipment,
+                          },
+                        })
+                      }
+                    >
+                      {equipment.available
+                        ? t("common.viewBook")
+                        : t("equipment.currentlyBooked")}
+                    </button>
+                  </div>
+                </article>
+              ))
+            )}
           </div>
         </section>
 
-        {/* ================= MAP ================= */}
+        {/* MAP */}
 
         <section className="section">
           <div className="section-header">
             <div>
               <h3>{t("location.nearby")}</h3>
-
               <p>{t("equipment.availability")}</p>
             </div>
 
@@ -744,15 +869,9 @@ useEffect(() => {
                 {t("location.currentLocation")}
               </button>
             </div>
-
-            
           </div>
         </section>
       </main>
-
-      {/* ================= BOTTOM NAVIGATION ================= */}
-
-
     </div>
   );
 };

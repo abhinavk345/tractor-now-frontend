@@ -7,6 +7,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.security.core.Authentication;
 
 import java.util.List;
+import java.util.Map;
 
 public interface EquipmentService {
 
@@ -58,5 +59,10 @@ public interface EquipmentService {
             Long loggedInUserId
     );
 
-    List<Equipment> saveMultipleEquipment(List<EquipmentRequest> requests, Authentication authentication);
+    List<Map<String, Object>> saveMultipleEquipment(
+            List<EquipmentRequest> requests,
+            Authentication authentication
+    );
+
+   // List<Equipment> saveMultipleEquipment(List<EquipmentRequest> requests, Authentication authentication);
 }

@@ -30,6 +30,7 @@ public class Equipment {
     @Column(nullable = false)
     private EquipmentType type;
 
+
     private String description;
 
     private Double pricePerHour;
@@ -57,6 +58,12 @@ public class Equipment {
     private Integer reviewCount;
 
     private Boolean active;
+
+    // Actual database-backed category.
+// Keep type temporarily for backward compatibility.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "category_id")
+    private EquipmentCategory category;
 
     private LocalDateTime createdAt;
 

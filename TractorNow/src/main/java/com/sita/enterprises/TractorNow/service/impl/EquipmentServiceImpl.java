@@ -2,9 +2,11 @@ package com.sita.enterprises.TractorNow.service.impl;
 
 import com.sita.enterprises.TractorNow.dto.equipment.EquipmentRequest;
 import com.sita.enterprises.TractorNow.entity.Equipment;
+import com.sita.enterprises.TractorNow.entity.EquipmentCategory;
 import com.sita.enterprises.TractorNow.entity.User;
 import com.sita.enterprises.TractorNow.enums.EquipmentType;
 import com.sita.enterprises.TractorNow.enums.UserRole;
+import com.sita.enterprises.TractorNow.repository.EquipmentCategoryRepository;
 import com.sita.enterprises.TractorNow.repository.EquipmentRepository;
 import com.sita.enterprises.TractorNow.repository.UserRepository;
 import com.sita.enterprises.TractorNow.service.EquipmentService;
@@ -24,6 +26,8 @@ public class EquipmentServiceImpl implements EquipmentService {
 
     private final EquipmentRepository equipmentRepository;
     private final UserRepository userRepository;
+    private final EquipmentCategoryRepository categoryRepository;
+
 
     @Override
     @Transactional(readOnly = true)
@@ -350,33 +354,34 @@ public class EquipmentServiceImpl implements EquipmentService {
     @Transactional(readOnly = true)
     public Object getCategoryCounts() {
 
-        Map<EquipmentType, Long> counts =
-                equipmentRepository
-                        .countActiveEquipmentByType()
-                        .stream()
-                        .collect(Collectors.toMap(
-                                row -> (EquipmentType) row[0],
-                                row -> (Long) row[1]
-                        ));
+        Map<Long, Long> counts = new HashMap<>();
 
-        List<Map<String, Object>> result =
-                Arrays.stream(EquipmentType.values())
-                        .map(type -> {
-                            Map<String, Object> category =
-                                    new HashMap<>();
+        for (Object[] row :
+                equipmentRepository.countActiveEquipmentByCategory()) {
 
-                            category.put("id", type.name());
-                            category.put("name", type.name());
-                            category.put(
-                                    "count",
-                                    counts.getOrDefault(type, 0L)
-                            );
+            counts.put(
+                    ((Number) row[0]).longValue(),
+                    ((Number) row[1]).longValue()
+            );
+        }
 
-                            return category;
-                        })
-                        .collect(Collectors.toList());
+        return categoryRepository
+                .findByActiveTrueOrderByDisplayOrderAsc()
+                .stream()
+                .map(category -> {
+                    Map<String, Object> result = new LinkedHashMap<>();
 
-        return result;
+                    result.put("id", category.getId());
+                    result.put("name", category.getName());
+                    result.put("imageUrl", category.getImageUrl());
+                    result.put(
+                            "count",
+                            counts.getOrDefault(category.getId(), 0L)
+                    );
+
+                    return result;
+                })
+                .collect(Collectors.toList());
     }
 
     @Override
@@ -396,50 +401,158 @@ public class EquipmentServiceImpl implements EquipmentService {
     ) {
 
         equipment.setName(request.getName());
-        equipment.setType(request.getType());
 
-        equipment.setDescription(
-                request.getDescription()
-        );
+        EquipmentCategory category = null;
 
-        equipment.setPricePerHour(
-                request.getPricePerHour()
-        );
+        if (request.getCategoryId() != null) {
 
-        equipment.setVillage(
-                request.getVillage()
-        );
+            // Resolve the selected dynamic category.
+            category = categoryRepository
+                    .findById(request.getCategoryId())
+                    .orElseThrow(() ->
+                            new NoSuchElementException(
+                                    "Equipment category not found."
+                            )
+                    );
 
-        equipment.setDistrict(
-                request.getDistrict()
-        );
+            if (!Boolean.TRUE.equals(category.getActive())) {
+                throw new IllegalArgumentException(
+                        "Selected category is inactive."
+                );
+            }
 
-        equipment.setState(
-                request.getState()
-        );
+            equipment.setCategory(category);
 
-        equipment.setLatitude(
-                request.getLatitude()
-        );
+            // Preserve the legacy enum when supplied by older frontend code.
+            // Otherwise, derive it from the selected category name.
+            EquipmentType legacyType = request.getType();
 
-        equipment.setLongitude(
-                request.getLongitude()
-        );
+            if (legacyType == null) {
+                try {
+                    legacyType = EquipmentType.valueOf(
+                            category.getName()
+                                    .trim()
+                                    .toUpperCase(Locale.ROOT)
+                                    .replaceAll("[\\s-]+", "_")
+                    );
+                } catch (IllegalArgumentException ex) {
+                    legacyType = EquipmentType.OTHER;
+                }
+            }
 
-        equipment.setOperatorAvailable(
-                request.getOperatorAvailable()
-        );
+            equipment.setType(legacyType);
 
-        equipment.setImageUrl(
-                request.getImageUrl()
-        );
+        } else if (request.getType() != null) {
 
-        if (request.getAvailable() != null) {
-            equipment.setAvailable(
-                    request.getAvailable()
+            // Backward compatibility for older API clients.
+            equipment.setType(request.getType());
+
+            category = categoryRepository
+                    .findByNameIgnoreCase(request.getType().name())
+                    .orElse(null);
+
+            equipment.setCategory(category);
+
+        } else {
+            throw new IllegalArgumentException(
+                    "Please select an equipment category."
             );
         }
+
+        // Basic equipment details
+        equipment.setDescription(request.getDescription());
+        equipment.setPricePerHour(request.getPricePerHour());
+
+        // Location details
+        equipment.setVillage(request.getVillage());
+        equipment.setDistrict(request.getDistrict());
+        equipment.setState(request.getState());
+        equipment.setPincode(request.getPincode());
+        equipment.setLatitude(request.getLatitude());
+        equipment.setLongitude(request.getLongitude());
+
+        // Operator and image details
+        equipment.setOperatorAvailable(request.getOperatorAvailable());
+        equipment.setImageUrl(request.getImageUrl());
+
+        // Availability
+        if (request.getAvailable() != null) {
+            equipment.setAvailable(request.getAvailable());
+        }
     }
+
+//    private void mapRequestToEntity(
+//            EquipmentRequest request,
+//            Equipment equipment
+//    ) {
+//
+//        equipment.setName(request.getName());
+//
+//        EquipmentCategory category = null;
+//
+//        if (request.getCategoryId() != null) {
+//            category = categoryRepository
+//                    .findById(request.getCategoryId())
+//                    .orElseThrow(() ->
+//                            new NoSuchElementException(
+//                                    "Equipment category not found."
+//                            )
+//                    );
+//
+//            if (!Boolean.TRUE.equals(category.getActive())) {
+//                throw new IllegalArgumentException(
+//                        "Selected category is inactive."
+//                );
+//            }
+//
+//            equipment.setCategory(category);
+//
+//            // Legacy enum compatibility.
+//            try {
+//                equipment.setType(
+//                        EquipmentType.valueOf(
+//                                category.getName()
+//                                        .trim()
+//                                        .toUpperCase(Locale.ROOT)
+//                                        .replaceAll("[\\s-]+", "_")
+//                        )
+//                );
+//            } catch (IllegalArgumentException ex) {
+//                equipment.setType(EquipmentType.OTHER);
+//            }
+//
+//        } else if (request.getType() != null) {
+//
+//            // Backward compatibility for older API clients.
+//            equipment.setType(request.getType());
+//
+//            category = categoryRepository
+//                    .findByNameIgnoreCase(request.getType().name())
+//                    .orElse(null);
+//
+//            equipment.setCategory(category);
+//
+//        } else {
+//            throw new IllegalArgumentException(
+//                    "Please select an equipment category."
+//            );
+//        }
+//
+//        equipment.setDescription(request.getDescription());
+//        equipment.setPricePerHour(request.getPricePerHour());
+//        equipment.setVillage(request.getVillage());
+//        equipment.setDistrict(request.getDistrict());
+//        equipment.setState(request.getState());
+//        equipment.setPincode(request.getPincode());
+//        equipment.setLatitude(request.getLatitude());
+//        equipment.setLongitude(request.getLongitude());
+//        equipment.setOperatorAvailable(request.getOperatorAvailable());
+//        equipment.setImageUrl(request.getImageUrl());
+//
+//        if (request.getAvailable() != null) {
+//            equipment.setAvailable(request.getAvailable());
+//        }
+//    }
 
 
     @Override
@@ -471,31 +584,106 @@ public class EquipmentServiceImpl implements EquipmentService {
         return toResponse(saved);
     }
 
+//    @Transactional
+//    public List<Equipment> saveMultipleEquipment(
+//            List<EquipmentRequest> requests,
+//            Authentication authentication) {
+//
+//        User owner = getAuthenticatedOwner(authentication);
+//
+//        List<Equipment> equipmentList = requests.stream()
+//                .map(request -> {
+//                    Equipment equipment = new Equipment();
+//
+//                    equipment.setName(request.getName());
+//                    equipment.setType(request.getType());
+//                    equipment.setDescription(request.getDescription());
+//                    equipment.setPricePerHour(request.getPricePerHour());
+//                    equipment.setVillage(request.getVillage());
+//                    equipment.setImageUrl(request.getImageUrl());
+//                    equipment.setAvailable(request.getAvailable());
+//                    equipment.setOwner(owner);
+//
+//                    return equipment;
+//                })
+//                .toList();
+//
+//        return equipmentRepository.saveAll(equipmentList);
+//    }
+
+
+    @Override
     @Transactional
-    public List<Equipment> saveMultipleEquipment(
+    public List<Map<String, Object>> saveMultipleEquipment(
             List<EquipmentRequest> requests,
             Authentication authentication) {
+
+        if (requests == null || requests.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "At least one equipment item is required."
+            );
+        }
 
         User owner = getAuthenticatedOwner(authentication);
 
         List<Equipment> equipmentList = requests.stream()
                 .map(request -> {
+                    if (request == null) {
+                        throw new IllegalArgumentException(
+                                "Equipment request cannot be null."
+                        );
+                    }
+
+                    if (isBlank(request.getName())) {
+                        throw new IllegalArgumentException(
+                                "Equipment name is required."
+                        );
+                    }
+
+                    if (request.getCategoryId() == null
+                            && request.getType() == null) {
+                        throw new IllegalArgumentException(
+                                "Please select an equipment category."
+                        );
+                    }
+
+                    if (request.getPricePerHour() == null
+                            || request.getPricePerHour() <= 0) {
+                        throw new IllegalArgumentException(
+                                "Price per hour must be greater than zero."
+                        );
+                    }
+
+                    if (isBlank(request.getVillage())) {
+                        throw new IllegalArgumentException(
+                                "Village is required."
+                        );
+                    }
+
                     Equipment equipment = new Equipment();
 
-                    equipment.setName(request.getName());
-                    equipment.setType(request.getType());
-                    equipment.setDescription(request.getDescription());
-                    equipment.setPricePerHour(request.getPricePerHour());
-                    equipment.setVillage(request.getVillage());
-                    equipment.setImageUrl(request.getImageUrl());
-                    equipment.setAvailable(request.getAvailable());
+                    // IMPORTANT: This resolves and assigns categoryId.
+                    mapRequestToEntity(request, equipment);
+
                     equipment.setOwner(owner);
+                    equipment.setActive(true);
+
+                    if (equipment.getAvailable() == null) {
+                        equipment.setAvailable(true);
+                    }
 
                     return equipment;
                 })
-                .toList();
+                .collect(Collectors.toList());
 
-        return equipmentRepository.saveAll(equipmentList);
+
+        List<Equipment> savedEquipment =
+                equipmentRepository.saveAll(equipmentList);
+
+        // Return safe DTO-style maps instead of raw JPA entities.
+        return savedEquipment.stream()
+                .map(this::toResponse)
+                .collect(Collectors.toList());
     }
 
     private User getAuthenticatedOwner(Authentication authentication) {
@@ -537,86 +725,170 @@ public class EquipmentServiceImpl implements EquipmentService {
         return owner;
     }
 
-    private Map<String, Object> toResponse(
-            Equipment equipment
-    ) {
+//    private Map<String, Object> toResponse(
+//            Equipment equipment
+//    ) {
+//
+//        Map<String, Object> response =
+//                new LinkedHashMap<>();
+//
+//        response.put("id", equipment.getId());
+//        response.put("name", equipment.getName());
+//        response.put("type", equipment.getType());
+//        response.put(
+//                "description",
+//                equipment.getDescription()
+//        );
+//
+//        response.put(
+//                "pricePerHour",
+//                equipment.getPricePerHour()
+//        );
+//
+//        response.put(
+//                "available",
+//                equipment.getAvailable()
+//        );
+//
+//        response.put(
+//                "operatorAvailable",
+//                equipment.getOperatorAvailable()
+//        );
+//
+//        response.put(
+//                "village",
+//                equipment.getVillage()
+//        );
+//
+//        response.put(
+//                "district",
+//                equipment.getDistrict()
+//        );
+//
+//        response.put(
+//                "state",
+//                equipment.getState()
+//        );
+//
+//        response.put(
+//                "latitude",
+//                equipment.getLatitude()
+//        );
+//
+//        response.put(
+//                "longitude",
+//                equipment.getLongitude()
+//        );
+//
+//        response.put(
+//                "imageUrl",
+//                equipment.getImageUrl()
+//        );
+//
+//        response.put("rating", equipment.getRating());
+//        response.put("reviewCount", equipment.getReviewCount());
+//        response.put("active", equipment.getActive());
+//
+//        if (equipment.getOwner() != null) {
+//
+//            response.put(
+//                    "ownerId",
+//                    equipment.getOwner().getId()
+//            );
+//
+//            response.put(
+//                    "ownerName",
+//                    equipment.getOwner().getFullName()
+//            );
+//
+//            response.put(
+//                    "categoryId",
+//                    equipment.getCategory() != null
+//                            ? equipment.getCategory().getId()
+//                            : null
+//            );
+//
+//            response.put(
+//                    "categoryName",
+//                    equipment.getCategory() != null
+//                            ? equipment.getCategory().getName()
+//                            : equipment.getType().name()
+//            );
+//        }
+//
+//        return response;
+//    }
 
-        Map<String, Object> response =
-                new LinkedHashMap<>();
+    private Map<String, Object> toResponse(Equipment equipment) {
 
+        Map<String, Object> response = new LinkedHashMap<>();
+
+        // Basic equipment information
         response.put("id", equipment.getId());
         response.put("name", equipment.getName());
-        response.put("type", equipment.getType());
+        response.put("description", equipment.getDescription());
+
+        // Legacy enum retained for backward compatibility
         response.put(
-                "description",
-                equipment.getDescription()
+                "type",
+                equipment.getType() != null
+                        ? equipment.getType().name()
+                        : null
+        );
+
+        // Dynamic category information
+        EquipmentCategory category = equipment.getCategory();
+
+        response.put(
+                "categoryId",
+                category != null
+                        ? category.getId()
+                        : null
         );
 
         response.put(
-                "pricePerHour",
-                equipment.getPricePerHour()
+                "categoryName",
+                category != null
+                        ? category.getName()
+                        : equipment.getType() != null
+                        ? equipment.getType().name()
+                        : "Uncategorized"
         );
 
-        response.put(
-                "available",
-                equipment.getAvailable()
-        );
+        // Pricing and availability
+        response.put("pricePerHour", equipment.getPricePerHour());
+        response.put("available", equipment.getAvailable());
+        response.put("operatorAvailable", equipment.getOperatorAvailable());
 
-        response.put(
-                "operatorAvailable",
-                equipment.getOperatorAvailable()
-        );
+        // Location information
+        response.put("village", equipment.getVillage());
+        response.put("district", equipment.getDistrict());
+        response.put("state", equipment.getState());
+        response.put("pincode", equipment.getPincode());
+        response.put("latitude", equipment.getLatitude());
+        response.put("longitude", equipment.getLongitude());
 
-        response.put(
-                "village",
-                equipment.getVillage()
-        );
+        // Image information
+        response.put("imageUrl", equipment.getImageUrl());
 
-        response.put(
-                "district",
-                equipment.getDistrict()
-        );
-
-        response.put(
-                "state",
-                equipment.getState()
-        );
-
-        response.put(
-                "latitude",
-                equipment.getLatitude()
-        );
-
-        response.put(
-                "longitude",
-                equipment.getLongitude()
-        );
-
-        response.put(
-                "imageUrl",
-                equipment.getImageUrl()
-        );
-
+        // Rating information
         response.put("rating", equipment.getRating());
         response.put("reviewCount", equipment.getReviewCount());
+
+        // Status
         response.put("active", equipment.getActive());
 
+        // Safe owner information (never expose the complete User entity)
         if (equipment.getOwner() != null) {
-
-            response.put(
-                    "ownerId",
-                    equipment.getOwner().getId()
-            );
-
-            response.put(
-                    "ownerName",
-                    equipment.getOwner().getFullName()
-            );
+            response.put("ownerId", equipment.getOwner().getId());
+            response.put("ownerName", equipment.getOwner().getFullName());
+        } else {
+            response.put("ownerId", null);
+            response.put("ownerName", null);
         }
 
         return response;
     }
-
     private void sortResult(
             List<Map<String, Object>> result,
             String sortBy
@@ -756,21 +1028,22 @@ public class EquipmentServiceImpl implements EquipmentService {
             EquipmentRequest request
     ) {
 
+
         if (request == null) {
             throw new IllegalArgumentException(
                     "Equipment request cannot be null"
+            );
+        }
+        if (request.getCategoryId() == null &&
+                request.getType() == null) {
+            throw new IllegalArgumentException(
+                    "Equipment category is required."
             );
         }
 
         if (isBlank(request.getName())) {
             throw new IllegalArgumentException(
                     "Equipment name is required"
-            );
-        }
-
-        if (request.getType() == null) {
-            throw new IllegalArgumentException(
-                    "Equipment type is required"
             );
         }
 
@@ -787,6 +1060,7 @@ public class EquipmentServiceImpl implements EquipmentService {
                     "Owner ID is required"
             );
         }
+
     }
 
     private boolean isBlank(String value) {

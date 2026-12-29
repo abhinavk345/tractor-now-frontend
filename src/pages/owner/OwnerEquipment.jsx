@@ -38,6 +38,31 @@ const EquipmentImage = ({ imageUrl, name }) => {
   );
 };
 
+const getCategoryName = (item) => {
+  if (
+    typeof item.categoryName === "string" &&
+    item.categoryName.trim()
+  ) {
+    return item.categoryName.trim();
+  }
+
+  if (
+    typeof item.category === "string" &&
+    item.category.trim()
+  ) {
+    return item.category.trim();
+  }
+
+  if (
+    typeof item.category?.name === "string" &&
+    item.category.name.trim()
+  ) {
+    return item.category.name.trim();
+  }
+
+  return "Uncategorized";
+};
+
 const OwnerEquipment = () => {
   const navigate = useNavigate();
 
@@ -64,18 +89,37 @@ const OwnerEquipment = () => {
       );
 
       if (!response.ok) {
-        throw new Error(
-          `Unable to load equipment (${response.status})`
-        );
+        throw new Error(`Unable to load equipment (${response.status})`);
       }
 
       const data = await response.json();
 
       const items = Array.isArray(data)
         ? data
-        : data.content || data.data || [];
+        : Array.isArray(data.content)
+          ? data.content
+          : Array.isArray(data.data)
+            ? data.data
+            : [];
 
-      setEquipment(items);
+      // Normalize equipment response without losing backend fields.
+      const formattedItems = items.map((item) => ({
+        ...item,
+        categoryName: getCategoryName(item),
+        categoryId: item.categoryId ?? item.category?.id ?? null,
+      }));
+
+      console.table(
+        formattedItems.map((item) => ({
+          id: item.id,
+          name: item.name,
+          type: item.type,
+          categoryId: item.categoryId,
+          categoryName: item.categoryName,
+        }))
+      );
+
+      setEquipment(formattedItems);
       setSelectedIds([]);
     } catch (err) {
       console.error("Equipment loading error:", err);
@@ -90,7 +134,7 @@ const OwnerEquipment = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Select or deselect one equipment item
+  // Select or deselect one equipment item.
   const toggleSelection = (id) => {
     setSelectedIds((previous) =>
       previous.includes(id)
@@ -99,7 +143,7 @@ const OwnerEquipment = () => {
     );
   };
 
-  // Select or deselect all equipment
+  // Select or deselect all equipment.
   const toggleSelectAll = () => {
     if (selectedIds.length === equipment.length) {
       setSelectedIds([]);
@@ -109,10 +153,9 @@ const OwnerEquipment = () => {
   };
 
   const allSelected =
-    equipment.length > 0 &&
-    selectedIds.length === equipment.length;
+    equipment.length > 0 && selectedIds.length === equipment.length;
 
-  // Delete one equipment item
+  // Delete one equipment item.
   const handleDelete = async (id) => {
     const result = await Swal.fire({
       title: "Delete Equipment?",
@@ -127,15 +170,12 @@ const OwnerEquipment = () => {
     if (!result.isConfirmed) return;
 
     try {
-      const response = await fetch(
-        `${API_BASE_URL}/equipment/${id}`,
-        {
-          method: "DELETE",
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        }
-      );
+      const response = await fetch(`${API_BASE_URL}/equipment/${id}`, {
+        method: "DELETE",
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
 
       if (!response.ok) {
         throw new Error("Failed to delete equipment.");
@@ -149,17 +189,13 @@ const OwnerEquipment = () => {
         previous.filter((selectedId) => selectedId !== id)
       );
 
-      Swal.fire(
-        "Deleted!",
-        "Equipment deleted successfully.",
-        "success"
-      );
+      Swal.fire("Deleted!", "Equipment deleted successfully.", "success");
     } catch (err) {
       Swal.fire("Error", err.message, "error");
     }
   };
 
-  // Delete all selected equipment
+  // Delete all selected equipment.
   const handleDeleteSelected = async () => {
     if (selectedIds.length === 0 || deleting) return;
 
@@ -180,15 +216,12 @@ const OwnerEquipment = () => {
 
       const results = await Promise.allSettled(
         selectedIds.map(async (id) => {
-          const response = await fetch(
-            `${API_BASE_URL}/equipment/${id}`,
-            {
-              method: "DELETE",
-              headers: {
-                Authorization: `Bearer ${token}`,
-              },
-            }
-          );
+          const response = await fetch(`${API_BASE_URL}/equipment/${id}`, {
+            method: "DELETE",
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          });
 
           if (!response.ok) {
             throw new Error(`Failed to delete equipment ID ${id}`);
@@ -204,7 +237,6 @@ const OwnerEquipment = () => {
 
       const failedCount = results.length - deletedIds.length;
 
-      // Remove successfully deleted items from the UI
       setEquipment((previous) =>
         previous.filter((item) => !deletedIds.includes(item.id))
       );
@@ -236,7 +268,6 @@ const OwnerEquipment = () => {
 
   return (
     <div className="owner-equipment-page">
-
       {/* Header */}
       <header className="owner-equipment-header">
         <div>
@@ -245,9 +276,7 @@ const OwnerEquipment = () => {
             My Equipment
           </h1>
 
-          <p>
-            Manage all your agricultural equipment listings.
-          </p>
+          <p>Manage all your agricultural equipment listings.</p>
         </div>
 
         <button
@@ -300,9 +329,7 @@ const OwnerEquipment = () => {
 
           <h2>No Equipment Added Yet</h2>
 
-          <p>
-            Start listing your agricultural equipment.
-          </p>
+          <p>Start listing your agricultural equipment.</p>
 
           <button
             type="button"
@@ -319,7 +346,6 @@ const OwnerEquipment = () => {
         <>
           {/* Selection toolbar */}
           <div className="owner-equipment-selection-toolbar">
-
             <label className="owner-equipment-select-all">
               <input
                 type="checkbox"
@@ -329,14 +355,10 @@ const OwnerEquipment = () => {
               />
 
               <span className="custom-checkbox-circle">
-                {allSelected && (
-                  <AppIcon name="check" size={14} />
-                )}
+                {allSelected && <AppIcon name="check" size={14} />}
               </span>
 
-              <span>
-                Select All ({equipment.length})
-              </span>
+              <span>Select All ({equipment.length})</span>
             </label>
 
             <div className="owner-equipment-selection-actions">
@@ -387,9 +409,7 @@ const OwnerEquipment = () => {
                     />
 
                     <span className="custom-checkbox-circle">
-                      {isSelected && (
-                        <AppIcon name="check" size={14} />
-                      )}
+                      {isSelected && <AppIcon name="check" size={14} />}
                     </span>
                   </label>
 
@@ -404,21 +424,19 @@ const OwnerEquipment = () => {
                   {/* Details */}
                   <div className="owner-equipment-details">
                     <h3>
-                      {item.name ||
-                        item.equipmentName ||
-                        "Unnamed Equipment"}
+                      {item.name || item.equipmentName || "Unnamed Equipment"}
                     </h3>
 
                     <p>
                       <AppIcon name="tag" size={16} />
-                      <strong>Type:</strong>{" "}
-                      {item.type || item.equipmentType || "N/A"}
+                      <strong>Category:</strong>{" "}
+                      {item.categoryName}
                     </p>
 
                     <p>
                       <AppIcon name="indian-rupee" size={16} />
-                      <strong>Price:</strong>{" "}
-                      ₹{item.pricePerHour ?? item.price ?? "N/A"}
+                      <strong>Price:</strong> ₹
+                      {item.pricePerHour ?? item.price ?? "N/A"}
                       {item.pricePerHour != null ? "/hour" : ""}
                     </p>
 

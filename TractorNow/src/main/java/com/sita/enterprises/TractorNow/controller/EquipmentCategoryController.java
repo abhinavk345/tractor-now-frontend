@@ -3,16 +3,15 @@ package com.sita.enterprises.TractorNow.controller;
 import com.sita.enterprises.TractorNow.entity.EquipmentCategory;
 import com.sita.enterprises.TractorNow.repository.EquipmentCategoryRepository;
 import com.sita.enterprises.TractorNow.repository.EquipmentRepository;
+import com.sita.enterprises.TractorNow.service.EquipmentCategoryService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
-import java.util.HashMap;
-import java.util.LinkedHashMap;
-import java.util.List;
-import java.util.Locale;
-import java.util.Map;
+import java.util.*;
 import java.util.stream.Collectors;
 
 @RestController
@@ -22,52 +21,70 @@ public class EquipmentCategoryController {
 
     private final EquipmentCategoryRepository categoryRepository;
     private final EquipmentRepository equipmentRepository;
+    private final EquipmentCategoryService categoryService;
 
-    /**
-     * Returns active categories stored in the database, including the number
-     * of active equipment records belonging to each category.
-     *
-     * The category list is driven by EquipmentCategory rows, not by iterating
-     * over every EquipmentType enum value.
-     */
     @GetMapping
     public List<Map<String, Object>> getActiveCategoriesWithCounts() {
-        Map<String, Long> countsByType = new HashMap<>();
 
-        for (Object[] row : equipmentRepository.countActiveEquipmentByType()) {
-            if (row == null || row.length < 2 || row[0] == null || !(row[1] instanceof Number)) {
-                continue;
-            }
+        Map<Long, Long> counts = new HashMap<>();
 
-            String typeName = String.valueOf(row[0]).trim().toUpperCase(Locale.ROOT);
-            long count = ((Number) row[1]).longValue();
-            countsByType.put(typeName, count);
+        for (Object[] row :
+                equipmentRepository.countActiveEquipmentByCategory()) {
+
+            counts.put(
+                    ((Number) row[0]).longValue(),
+                    ((Number) row[1]).longValue()
+            );
         }
 
-        return categoryRepository.findByActiveTrueOrderByDisplayOrderAsc()
+        return categoryRepository
+                .findByActiveTrueOrderByDisplayOrderAsc()
                 .stream()
-                .map(category -> toCategoryResponse(category, countsByType))
+                .map(category ->
+                        categoryService.toResponse(
+                                category,
+                                counts.getOrDefault(
+                                        category.getId(),
+                                        0L
+                                )
+                        )
+                )
                 .collect(Collectors.toList());
     }
 
-    private Map<String, Object> toCategoryResponse(
-            EquipmentCategory category,
-            Map<String, Long> countsByType
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<?> createCategory(
+            @RequestParam("name") String name,
+            @RequestParam("image") MultipartFile image,
+            @RequestParam(
+                    value = "displayOrder",
+                    required = false
+            ) Integer displayOrder
     ) {
-        Map<String, Object> response = new LinkedHashMap<>();
 
-        String name = category.getName();
-        String categoryKey = name == null
-                ? ""
-                : name.trim().toUpperCase(Locale.ROOT);
+        try {
+            Map<String, Object> saved =
+                    categoryService.createCategory(
+                            name,
+                            image,
+                            displayOrder
+                    );
 
-        response.put("id", category.getId());
-        response.put("name", name);
-        response.put("translationKey", category.getTranslationKey());
-        response.put("imageUrl", category.getImageUrl());
-        response.put("displayOrder", category.getDisplayOrder());
-        response.put("count", countsByType.getOrDefault(categoryKey, 0L));
+            return ResponseEntity
+                    .status(HttpStatus.CREATED)
+                    .body(Map.of(
+                            "success", true,
+                            "message", "Category created successfully.",
+                            "category", saved
+                    ));
 
-        return response;
+        } catch (IllegalArgumentException ex) {
+            return ResponseEntity
+                    .badRequest()
+                    .body(Map.of(
+                            "success", false,
+                            "message", ex.getMessage()
+                    ));
+        }
     }
 }

@@ -10,7 +10,10 @@ public class EquipmentRequest {
     @NotBlank
     private String name;
 
-    @NotNull
+    // New database-backed category ID.
+    private Long categoryId;
+
+    // Legacy field, retained for older clients.
     private EquipmentType type;
 
     private String description;

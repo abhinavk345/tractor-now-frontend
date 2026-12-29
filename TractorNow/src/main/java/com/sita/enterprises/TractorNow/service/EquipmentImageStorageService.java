@@ -73,4 +73,59 @@ public class EquipmentImageStorageService {
             );
         }
     }
+
+    public String storeCategoryImage(MultipartFile file) {
+
+        if (file == null || file.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Please select a category image."
+            );
+        }
+
+        if (file.getSize() > MAX_SIZE) {
+            throw new IllegalArgumentException(
+                    "Category image must not exceed 5 MB."
+            );
+        }
+
+        String extension = EXTENSIONS.get(file.getContentType());
+
+        if (extension == null) {
+            throw new IllegalArgumentException(
+                    "Only JPG, PNG and WEBP images are allowed."
+            );
+        }
+
+        try {
+            Path uploadDirectory =
+                    Paths.get("uploads", "equipment-categories")
+                            .toAbsolutePath()
+                            .normalize();
+
+            Files.createDirectories(uploadDirectory);
+
+            String fileName = UUID.randomUUID() + extension;
+
+            Path destination =
+                    uploadDirectory.resolve(fileName).normalize();
+
+            if (!destination.startsWith(uploadDirectory)) {
+                throw new IllegalArgumentException("Invalid file path.");
+            }
+
+            Files.copy(
+                    file.getInputStream(),
+                    destination,
+                    StandardCopyOption.REPLACE_EXISTING
+            );
+
+            return "/uploads/equipment-categories/" + fileName;
+
+        } catch (IOException ex) {
+            throw new RuntimeException(
+                    "Unable to save category image.",
+                    ex
+            );
+        }
+    }
 }

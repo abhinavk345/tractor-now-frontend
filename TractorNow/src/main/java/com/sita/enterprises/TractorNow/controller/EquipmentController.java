@@ -113,6 +113,29 @@ public class EquipmentController {
     // CREATE MULTIPLE EQUIPMENT
     // Accepts application/json
     // -----------------------------------------
+//    @PostMapping(
+//            value = "/bulk",
+//            consumes = MediaType.APPLICATION_JSON_VALUE,
+//            produces = MediaType.APPLICATION_JSON_VALUE
+//    )
+//    public ResponseEntity<?> saveMultipleEquipment(
+//            @Valid @RequestBody List<@Valid EquipmentRequest> requests,
+//            Authentication authentication) {
+//
+//        if (requests == null || requests.isEmpty()) {
+//            return ResponseEntity.badRequest()
+//                    .body("At least one equipment item is required.");
+//        }
+//
+//        List<Equipment> savedEquipment =
+//                equipmentService.saveMultipleEquipment(
+//                        requests,
+//                        authentication
+//                );
+//
+//        return ResponseEntity.ok(savedEquipment);
+//    }
+
     @PostMapping(
             value = "/bulk",
             consumes = MediaType.APPLICATION_JSON_VALUE,
@@ -127,13 +150,12 @@ public class EquipmentController {
                     .body("At least one equipment item is required.");
         }
 
-        List<Equipment> savedEquipment =
+        return ResponseEntity.ok(
                 equipmentService.saveMultipleEquipment(
                         requests,
                         authentication
-                );
-
-        return ResponseEntity.ok(savedEquipment);
+                )
+        );
     }
 
     // -----------------------------------------
