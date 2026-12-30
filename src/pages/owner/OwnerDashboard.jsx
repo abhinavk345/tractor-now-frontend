@@ -767,7 +767,7 @@ const OwnerDashboard = () => {
 
         {/* FOOTER */}
         <footer className="owner-footer">
-          © {new Date().getFullYear()} TractorNow. All rights reserved.
+          © {new Date().getFullYear()} Develop by Abhinav Kumar # TractorNow. All rights reserved.
         </footer>
       </main>
     </div>

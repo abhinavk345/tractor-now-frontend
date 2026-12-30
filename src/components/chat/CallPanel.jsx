@@ -1,7 +1,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import "./CallPanel.css";
-import GroupCallInvite from "../../../project/src/components/chat/GroupCallInvite";
+import GroupCallInvite from "./GroupCallInvite";
 
 // ============================================
 // Custom ringtone
@@ -35,13 +35,12 @@ const useCallRingtone = (enabled) => {
 };
 
 // ============================================
-// Video attachment
+// Video stream attachment
 // ============================================
 
 const useVideoStream = (videoRef, stream, muted = false) => {
   useEffect(() => {
     const video = videoRef?.current;
-
     if (!video) return undefined;
 
     video.srcObject = stream || null;
@@ -49,7 +48,7 @@ const useVideoStream = (videoRef, stream, muted = false) => {
 
     if (stream) {
       video.play().catch((error) => {
-        console.warn("[CALL] Video autoplay blocked:", error);
+        console.warn("[CALL] Video playback failed:", error);
       });
     }
 
@@ -62,6 +61,61 @@ const useVideoStream = (videoRef, stream, muted = false) => {
 };
 
 // ============================================
+// Audio stream attachment
+// ============================================
+
+const useAudioStream = (audioRef, stream, enabled) => {
+  useEffect(() => {
+    const audio = audioRef.current;
+
+    if (!audio) return undefined;
+
+    if (!enabled || !stream) {
+      audio.pause();
+      audio.srcObject = null;
+      return undefined;
+    }
+
+    console.log("[CALL AUDIO] Attaching remote audio stream", {
+      streamId: stream.id,
+      active: stream.active,
+      audioTracks: stream.getAudioTracks().map((track) => ({
+        id: track.id,
+        enabled: track.enabled,
+        muted: track.muted,
+        readyState: track.readyState,
+      })),
+    });
+
+    audio.srcObject = stream;
+    audio.muted = false;
+    audio.volume = 1;
+
+    const playAudio = async () => {
+      try {
+        await audio.play();
+        console.log("[CALL AUDIO] Remote audio playback started");
+      } catch (error) {
+        console.error(
+          "[CALL AUDIO] Remote audio playback failed:",
+          error
+        );
+      }
+    };
+
+    playAudio();
+
+    return () => {
+      audio.pause();
+
+      if (audio.srcObject === stream) {
+        audio.srcObject = null;
+      }
+    };
+  }, [audioRef, stream, enabled]);
+};
+
+// ============================================
 // Call Panel
 // ============================================
 
@@ -70,11 +124,13 @@ const CallPanel = ({ call }) => {
   const [maximized, setMaximized] = useState(false);
   const [position, setPosition] = useState(null);
 
-  // Group call UI state
   const [showGroupInvite, setShowGroupInvite] = useState(false);
   const [invitedUserIds, setInvitedUserIds] = useState([]);
 
   const dragRef = useRef(null);
+
+  // Dedicated audio element for audio calls
+  const remoteAudioRef = useRef(null);
 
   const {
     callState = "idle",
@@ -137,12 +193,27 @@ const CallPanel = ({ call }) => {
     isConnecting ||
     isConnected;
 
+  const isAudioCall = callType === "audio";
+
   // ============================================
-  // Attach video streams
+  // Attach media
   // ============================================
 
   useVideoStream(localVideoRef, localStream, true);
-  useVideoStream(remoteVideoRef, remoteStream, false);
+
+  // Video element plays remote audio in video calls.
+  useVideoStream(
+    remoteVideoRef,
+    isAudioCall ? null : remoteStream,
+    false
+  );
+
+  // Dedicated audio element plays audio calls.
+  useAudioStream(
+    remoteAudioRef,
+    remoteStream,
+    isAudioCall && isActiveCall
+  );
 
   // ============================================
   // Ringtone
@@ -151,7 +222,7 @@ const CallPanel = ({ call }) => {
   useCallRingtone(isIncomingRinging || isOutgoingCalling);
 
   // ============================================
-  // Reset window on new call
+  // Reset on new call
   // ============================================
 
   useEffect(() => {
@@ -159,11 +230,13 @@ const CallPanel = ({ call }) => {
       setMinimized(false);
       setMaximized(false);
       setPosition(null);
+      setShowGroupInvite(false);
+      setInvitedUserIds([]);
     }
   }, [incomingCall?.callId, isIncomingRinging, isOutgoingCalling]);
 
   // ============================================
-  // Reset group invite UI when call ends
+  // Reset group invite UI
   // ============================================
 
   useEffect(() => {
@@ -181,10 +254,7 @@ const CallPanel = ({ call }) => {
     if (!user?.id) return;
 
     setInvitedUserIds((previous) => {
-      if (previous.includes(user.id)) {
-        return previous;
-      }
-
+      if (previous.includes(user.id)) return previous;
       return [...previous, user.id];
     });
 
@@ -204,7 +274,8 @@ const CallPanel = ({ call }) => {
       return;
     }
 
-    const rect = event.currentTarget.parentElement.getBoundingClientRect();
+    const rect =
+      event.currentTarget.parentElement.getBoundingClientRect();
 
     dragRef.current = {
       pointerId: event.pointerId,
@@ -212,10 +283,7 @@ const CallPanel = ({ call }) => {
       offsetY: event.clientY - rect.top,
     };
 
-    setPosition({
-      x: rect.left,
-      y: rect.top,
-    });
+    setPosition({ x: rect.left, y: rect.top });
 
     event.currentTarget.setPointerCapture(event.pointerId);
   };
@@ -414,7 +482,17 @@ const CallPanel = ({ call }) => {
       aria-label="TractorNow call"
       aria-live="polite"
     >
-      {/* Header / Drag handle */}
+      {/* Hidden audio receiver */}
+
+      <audio
+        ref={remoteAudioRef}
+        autoPlay
+        playsInline
+        controls={false}
+        style={{ display: "none" }}
+      />
+
+      {/* Header */}
 
       <div
         className="call-window-header"
@@ -549,10 +627,10 @@ const CallPanel = ({ call }) => {
 
               <div
                 className={`call-video-container ${
-                  callType === "audio" ? "audio-call-container" : ""
+                  isAudioCall ? "audio-call-container" : ""
                 }`}
               >
-                {callType === "video" ? (
+                {!isAudioCall ? (
                   <>
                     <video
                       ref={remoteVideoRef}
@@ -580,8 +658,11 @@ const CallPanel = ({ call }) => {
                 ) : (
                   <div className="audio-call-visual">
                     <div className="audio-call-avatar">📞</div>
+
                     <span>
-                      {isConnected ? "Audio connected" : "Audio call"}
+                      {isConnected
+                        ? "Audio connected"
+                        : "Audio call"}
                     </span>
                   </div>
                 )}
@@ -612,7 +693,7 @@ const CallPanel = ({ call }) => {
                   {isMuted ? "Unmute" : "Mute"}
                 </button>
 
-                {callType === "video" && (
+                {!isAudioCall && (
                   <>
                     <button
                       type="button"
@@ -642,23 +723,27 @@ const CallPanel = ({ call }) => {
                       disabled={!localStream}
                       title="Share screen"
                     >
-                      {isScreenSharing ? "Stop Sharing" : "Share Screen"}
+                      {isScreenSharing
+                        ? "Stop Sharing"
+                        : "Share Screen"}
                     </button>
                   </>
                 )}
-
-                {/* Group participants */}
 
                 <button
                   type="button"
                   onClick={() =>
                     setShowGroupInvite((previous) => !previous)
                   }
-                  className={showGroupInvite ? "call-control-active" : ""}
+                  className={
+                    showGroupInvite ? "call-control-active" : ""
+                  }
                   title="Add call participants"
                   disabled={!isConnected}
                 >
-                  {showGroupInvite ? "Close Participants" : "Add Participants"}
+                  {showGroupInvite
+                    ? "Close Participants"
+                    : "Add Participants"}
                 </button>
 
                 <button
